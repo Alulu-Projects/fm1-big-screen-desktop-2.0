@@ -179,3 +179,13 @@ macro	Play section D	confirm	Section D plays from the next bar; stopped, it repl
   hold SAVE
   key 4
   release SAVE
+macro	Click off	safe	The metronome off: GLO → GLOBAL → CLICK = OFF [721, 338], set straight (SLOOP's editor SET, global 2).
+  set global 2 0
+macro	Click on	safe	The metronome on whenever it plays: CLICK = ON [721, 338].
+  set global 2 2
+macro	Click only when recording	safe	The metronome only while a track records: CLICK = REC [721, 338].
+  set global 2 1
+macro	Arp off	safe	The selected track's arpeggiator off: ARP → MODE = OFF [717] (track setting 17).
+  set track 17 0
+macro	Arp up	safe	The selected track's arpeggiator on, going up: ARP → MODE = UP [717].
+  set track 17 1

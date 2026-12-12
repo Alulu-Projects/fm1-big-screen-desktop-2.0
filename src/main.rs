@@ -1213,6 +1213,11 @@ impl App {
             match c {
                 macros::Cmd::Press(id, down) => l.send_remote(&knobs::press(id, down), |p| p.press(id, down)),
                 macros::Cmd::Turn(k, n) => l.send_remote(&knobs::turn(k, n), |p| p.turn(k, n)),
+                macros::Cmd::Raw(m) => {
+                    if debug::check(&l.name, debug::Dir::Out, &m, "macro", false) {
+                        let _ = l.out.lock().unwrap().send(&m);
+                    }
+                }
             }
         };
         if let Some(r) = self.macro_run.as_mut() {
@@ -1239,9 +1244,20 @@ impl App {
         let mut open = true;
         let mut start: Option<macros::Macro> = None;
         let mut stop = false;
-        egui::Window::new("Macros").open(&mut open).collapsible(false).resizable(false)
-            .anchor(egui::Align2::RIGHT_TOP, egui::vec2(-12.0, 48.0))
-            .show(ctx, |ui| {
+        // its own window beside the app (never over the FM-1's screen): right of it on the same screen, else left
+        let main = ctx.input(|i| i.viewport().outer_rect);
+        let (w, h) = (300.0, 560.0);
+        let at = main.map(|r| if r.max.x + 8.0 + w <= 1920.0 { egui::pos2(r.max.x + 8.0, r.min.y) } else { egui::pos2((r.min.x - 8.0 - w).max(0.0), r.min.y) });
+        let mut builder = egui::ViewportBuilder::default().with_title("Macros").with_icon(app_icon())
+            .with_inner_size([w, h]).with_always_on_top();
+        if let Some(at) = at {
+            builder = builder.with_position(at);
+        }
+        ctx.show_viewport_immediate(egui::ViewportId::from_hash_of("macros"), builder, |ctx, _| {
+            if ctx.input(|i| i.viewport().close_requested()) {
+                open = false;
+            }
+            egui::CentralPanel::default().show(ctx, |ui| {
                 ui.style_mut().text_styles.iter_mut().for_each(|(_, f)| f.size = f.size.max(17.0));
                 if self.link.is_none() {
                     ui.label("Plug in the FM-1 first.");
@@ -1273,7 +1289,7 @@ impl App {
                     });
                     return;
                 }
-                egui::ScrollArea::vertical().max_height(ctx.screen_rect().height() * 0.7).show(ui, |ui| {
+                egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                     for m in &f.macros {
                         let label = if m.confirm { format!("{}  ⚠", m.name) } else { m.name.clone() };
                         if ui.add_sized([260.0, 30.0], egui::Button::new(label)).on_hover_text(&m.about).clicked() {
@@ -1282,6 +1298,7 @@ impl App {
                     }
                 });
             });
+        });
         if stop {
             if let Some(mut r) = self.macro_run.take() {
                 for c in r.stop() {

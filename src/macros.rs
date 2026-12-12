@@ -26,6 +26,9 @@ pub enum Step {
     Release(u8),
     Turn(u8, i32),
     Wait(Duration),
+    /// A setting straight to a value through SLOOP's editor protocol (SET: scope 1 global, 0 the selected track):
+    /// menu choices wrap round on the FM-1, so turning a knob can't land on one for sure.
+    Set(u8, u8, i32),
 }
 
 #[derive(Clone, Debug)]
@@ -47,6 +50,13 @@ pub struct Family {
 pub enum Cmd {
     Press(u8, bool),
     Turn(u8, i32),
+    Raw(Vec<u8>),
+}
+
+/// SLOOP's editor SET (web/EDITOR_PROTOCOL.md cmd 3): F0 7D 'F' 'L' 3 scope id v14 F7, v14 = value + 8192, LSB first.
+pub fn set_msg(scope: u8, id: u8, v: i32) -> Vec<u8> {
+    let w = (v + 8192).clamp(0, 16383) as u16;
+    vec![0xF0, 0x7D, b'F', b'L', 3, scope, id, (w & 127) as u8, (w >> 7) as u8, 0xF7]
 }
 
 fn button(name: &str) -> Option<u8> {
@@ -85,6 +95,8 @@ fn parse_step(line: &str) -> Option<Step> {
         ["release", "key", k] => Step::Release(key(k)?),
         ["turn", k @ .., n] => Step::Turn(knob(&k.join(" "))?, n.parse().ok()?),
         ["wait", ms] => Step::Wait(Duration::from_millis(ms.parse().ok()?)),
+        ["set", "global", id, v] => Step::Set(1, id.parse().ok().filter(|i: &u8| *i < 128)?, v.parse().ok()?),
+        ["set", "track", id, v] => Step::Set(0, id.parse().ok().filter(|i: &u8| *i < 128)?, v.parse().ok()?),
         _ => return None,
     })
 }
@@ -154,6 +166,10 @@ impl Run {
                     t += GAP;
                 }
                 Step::Wait(d) => t += d,
+                Step::Set(sc, id, v) => {
+                    q.push((t, Cmd::Raw(set_msg(sc, id, v))));
+                    t += GAP;
+                }
             }
         }
         for id in held {
@@ -230,6 +246,8 @@ mod tests {
     fn steps_read() {
         assert_eq!(parse_step("turn KNOB 2 -3"), Some(Step::Turn(3, -3)));
         assert_eq!(parse_step("turn SELECT 4"), Some(Step::Turn(0, 4)));
+        assert_eq!(parse_step("set global 2 1"), Some(Step::Set(1, 2, 1)));
+        assert_eq!(set_msg(1, 2, 1), vec![0xF0, 0x7D, 0x46, 0x4C, 3, 1, 2, 1, 64, 0xF7]);
         assert_eq!(parse_step("hold GLO"), Some(Step::Hold(7)));
         assert_eq!(parse_step("hold key 3"), Some(Step::Hold(14 + 4)));
         assert_eq!(parse_step("tap BOGUS"), None);
