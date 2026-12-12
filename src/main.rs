@@ -32,6 +32,7 @@ mod screen;
 mod smooth;
 mod sweeten;
 mod tour;
+mod macros;
 mod speak;
 mod voice;
 mod staff;
@@ -520,6 +521,10 @@ struct App {
     /// The tour's caption (its step, its words), shown in the bottom bar's room; Stop clicked there.
     tour_caption: Option<(String, String)>,
     tour_stop: bool,
+    /// Macros (macros.rs): the panel open, the macro running, the one waiting for "Yes" (it clears or saves).
+    macros_open: bool,
+    macro_run: Option<macros::Run>,
+    macro_ask: Option<macros::Macro>,
     /// Double on: the bottom bar's room shows its sliders (else the buttons).
     double_view: bool,
     /// The narrator's line playing now (voice.rs), kept until the next one.
@@ -676,6 +681,9 @@ impl App {
             tour_wanted: None,
             tour_caption: None,
             tour_stop: false,
+            macros_open: false,
+            macro_run: None,
+            macro_ask: None,
             double_view: false,
             voice_out: None,
             follow: pitch::Follow::default(),
@@ -1195,6 +1203,125 @@ impl App {
                 }
                 Err(why) => self.sh_say(why.into(), why),
             }
+        }
+    }
+
+    /// Macros (macros.rs): the panel (its jobs for the firmware on the FM-1), and the one running, sent on time.
+    fn macros_frame(&mut self, ctx: &egui::Context) {
+        let send = |link: &Option<Link>, c: macros::Cmd| {
+            let Some(l) = link else { return };
+            match c {
+                macros::Cmd::Press(id, down) => l.send_remote(&knobs::press(id, down), |p| p.press(id, down)),
+                macros::Cmd::Turn(k, n) => l.send_remote(&knobs::turn(k, n), |p| p.turn(k, n)),
+                macros::Cmd::Raw(m) => {
+                    if debug::check(&l.name, debug::Dir::Out, &m, "macro", false) {
+                        let _ = l.out.lock().unwrap().send(&m);
+                    }
+                }
+            }
+        };
+        if let Some(r) = self.macro_run.as_mut() {
+            for c in r.tick(Instant::now()) {
+                send(&self.link, c);
+            }
+            if r.done() {
+                let name = r.name.clone();
+                self.macro_run = None;
+                self.sh_toast = Some((format!("Done: {name}"), Instant::now()));
+                shuttle::say(&format!("Done: {}", Self::spoken(&name)));
+            } else {
+                ctx.request_repaint_after(Duration::from_millis(20));
+            }
+        }
+        if !self.macros_open {
+            return;
+        }
+        let firmware = {
+            let s = self.shared.lock().unwrap();
+            s.firmware.clone().unwrap_or_else(|| self.port.clone())
+        };
+        let family = macros::for_firmware(&firmware);
+        let mut open = true;
+        let mut start: Option<macros::Macro> = None;
+        let mut stop = false;
+        // its own window beside the app (never over the FM-1's screen): right of it on the same screen, else left
+        let main = ctx.input(|i| i.viewport().outer_rect);
+        // as tall as the Big Screen window (its outer height, less the Macros title bar)
+        let (w, h) = (300.0, main.map(|r| r.height() - 32.0).unwrap_or(560.0).max(300.0));
+        let at = main.map(|r| if r.max.x + 8.0 + w <= 1920.0 { egui::pos2(r.max.x + 8.0, r.min.y) } else { egui::pos2((r.min.x - 8.0 - w).max(0.0), r.min.y) });
+        let mut builder = egui::ViewportBuilder::default().with_title("Macros").with_icon(app_icon())
+            .with_inner_size([w, h]).with_always_on_top();
+        if let Some(at) = at {
+            builder = builder.with_position(at);
+        }
+        ctx.show_viewport_immediate(egui::ViewportId::from_hash_of("macros"), builder, |ctx, _| {
+            if ctx.input(|i| i.viewport().close_requested()) {
+                open = false;
+            }
+            egui::CentralPanel::default().show(ctx, |ui| {
+                ui.style_mut().text_styles.iter_mut().for_each(|(_, f)| f.size = f.size.max(17.0));
+                if self.link.is_none() {
+                    ui.label("Plug in the FM-1 first.");
+                    return;
+                }
+                let Some(f) = &family else {
+                    ui.label(format!("No macros yet for {firmware}."));
+                    ui.label("They're written for each firmware: SLOOP has them now.");
+                    return;
+                };
+                ui.label(egui::RichText::new(format!("{}: one click each", f.name)).strong());
+                if let Some(r) = &self.macro_run {
+                    ui.label(format!("Doing: {}", r.name));
+                    if ui.button("Stop").clicked() {
+                        stop = true;
+                    }
+                    return;
+                }
+                if let Some(m) = self.macro_ask.clone() {
+                    ui.label(egui::RichText::new(format!("{}?", m.name)).strong());
+                    ui.label(&m.about);
+                    ui.horizontal(|ui| {
+                        if ui.button("Yes, do it").clicked() {
+                            start = Some(m.clone());
+                        }
+                        if ui.button("Cancel").clicked() {
+                            self.macro_ask = None;
+                        }
+                    });
+                    return;
+                }
+                egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+                    let mut heading = "";
+                    for m in &f.macros {
+                        if m.group != heading {
+                            heading = &m.group;
+                            ui.add_space(6.0);
+                            ui.label(egui::RichText::new(heading).strong().size(15.0));
+                        }
+                        let label = if m.confirm { format!("{}  ⚠", m.name) } else { m.name.clone() };
+                        if ui.add_sized([260.0, 30.0], egui::Button::new(label)).on_hover_text(&m.about).clicked() {
+                            if m.confirm { self.macro_ask = Some(m.clone()) } else { start = Some(m.clone()) }
+                        }
+                    }
+                });
+            });
+        });
+        if stop {
+            if let Some(mut r) = self.macro_run.take() {
+                for c in r.stop() {
+                    send(&self.link, c);
+                }
+                shuttle::say("Stopped");
+            }
+        }
+        if let Some(m) = start {
+            self.macro_ask = None;
+            self.macro_run = Some(macros::Run::new(&m, Instant::now()));
+            ctx.request_repaint();
+        }
+        if !open {
+            self.macros_open = false;
+            self.macro_ask = None;
         }
     }
 
@@ -2355,6 +2482,11 @@ impl App {
                 .clicked() {
                 self.toggle_tour();
             }
+            if ui.selectable_label(self.macros_open, "Macros")
+                .on_hover_text("Macros: one click does a job that takes many presses on the FM-1, for the firmware on it. Key: K")
+                .clicked() {
+                self.macros_open = !self.macros_open;
+            }
             if ui.selectable_label(self.glass_on, "Spyglass").clicked() {
                 self.glass_on = !self.glass_on;
                 self.store();
@@ -2997,6 +3129,9 @@ impl eframe::App for App {
                 i.key_pressed(egui::Key::L),
             )
         });
+        if ctx.input(|i| i.key_pressed(egui::Key::K)) {
+            self.macros_open = !self.macros_open;
+        }
         let (speak_key, again_key) = ctx.input(|i| (i.key_pressed(egui::Key::V), i.key_pressed(egui::Key::R)));
         // Speak the screen on from the start: it was on when the app closed, or FM1_SPEAK=1
         let speak_at_start = std::mem::take(&mut self.speak_saved) || {
@@ -3045,6 +3180,7 @@ impl eframe::App for App {
         self.shuttle_frame(ctx);
         self.spyglass_sources(ctx);
         self.tour_frame(ctx);
+        self.macros_frame(ctx);
         let need = self.need();
         if self.install.as_ref().is_some_and(|p| p.lock().unwrap().done) && need.is_none() {
             self.install = None; // the screen is back
