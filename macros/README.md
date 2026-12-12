@@ -1,7 +1,7 @@
 # Macros: the file format
 
 Each firmware family has one text file here, built into the app (`src/macros.rs`, `FILES`). The app shows the list
-whose `match` words appear in the name the firmware reports (SLOOP 2.8.5 → `sloop.txt`).
+whose `match` words appear in the name the firmware reports (SLOOP 2.8.5 > `sloop.txt`).
 
 Lines starting with `#` are notes. Columns are separated by **tabs**.
 
@@ -9,7 +9,7 @@ Lines starting with `#` are notes. Columns are separated by **tabs**.
 family	SLOOP
 match	SLOOP
 group	Tempo and click
-macro	Tempo 100	safe	The tempo to exactly 100 BPM (GLO → GLOBAL → BPM, global 0).
+macro	Tempo 100	safe	The tempo to exactly 100 BPM (GLO > GLOBAL > BPM, global 0).
   set global 0 100
 macro	Mute track 1	safe	Mutes track 1, or unmutes it: GLO + key 1 [447].
   hold GLO
@@ -37,5 +37,5 @@ Presses go out through the Big Screen remote (`F0 7D 'F' 'S' 07 id down F7`, kno
 with Big Screen remote control. `set` and `store` need SLOOP's editor protocol (`web/EDITOR_PROTOCOL.md` in its
 source); the ids and choices are read from the FM-1 with the editor's DESC command.
 
-Prefer `set` over counting knob clicks: menu choices wrap round (OFF → REC → ON → OFF), so "turn to the end, then
+Prefer `set` over counting knob clicks: menu choices wrap round (OFF > REC > ON > OFF), so "turn to the end, then
 count" lands on the wrong one. Number settings (BPM) stop at their ends, so clicks are fine there.
