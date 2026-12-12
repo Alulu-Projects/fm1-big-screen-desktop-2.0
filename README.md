@@ -57,6 +57,34 @@ it speaks through your screen reader; otherwise in Windows' voice. On Linux it r
 it's installed (`sudo apt install tesseract-ocr`), through Orca when it's running, else `spd-say`; without Tesseract,
 only the sound names are spoken.
 
+### Macros: one click for jobs that take many presses (new in 1.3.54)
+
+Click **Macros** in the bar (or press **K**) and a window opens beside the big screen (never over it), as tall as
+the app, with one-click jobs for the firmware on your FM-1. Each one does what would take several presses, held
+buttons or menu dives on the FM-1 itself. The app says "Done" when a macro has finished. Hover over a macro to see
+what it does and where in the firmware's manual that comes from.
+
+For **SLOOP** there are 72, under headings:
+- **Play**: play or stop, back to the tracks, undo, redo, fill the next bar.
+- **Tempo and click**: tempo 80 / 90 / 100 / 110 / 120 exactly, tempo up or down 5, swing off / 25 / 50, the metronome
+  off, on, or only while recording.
+- **Mix**: mute or solo track 1–4, the selected track's level (full, 100, half).
+- **Arpeggiator**: up, down, up and down, random, off; hold on and off.
+- **Key, scale and chords**: the song's key (C, D, E, F, G, A), the scale (chromatic, major, minor, pentatonic, blues),
+  one-finger chords (triads, 7ths, power, off), the octave back to 0.
+- **Pattern**: the selected track's length, 8, 16, 32 or 64 steps.
+- **MIDI**: tracks 1–4 on channels 1–4, the drums on channel 10.
+- **Sections** and **Save and clear**: play or save section A–D, save the sound to user slot U31 or U32, clear the
+  pattern, reset the sound, a new project. These change or erase what you've made, so they ask first
+  (**Yes, do it** / **Cancel**).
+
+Settings are set straight to their value through SLOOP's own editor messages, so a macro always lands on the
+right choice (SLOOP's menu choices wrap round, so turning a knob a number of clicks can't promise that). Buttons
+and keys are pressed the way you'd press them. All 52 macros that can be read back were checked on a real FM-1
+(2026-12-12) with `tools/sloop_macro_test.py`, which runs them, reads each result back from SLOOP, and puts every
+setting back. Other firmwares get their own list as it's written: a list is one small text file in `macros/`
+([how to write one](macros/README.md)).
+
 ### Birds of the World (new in 1.3.52)
 
 For the free [BIG SCREEN BIRDS OF THE WORLD](https://aikellogg.com/birds/) firmware (27 of the world's most beautiful
@@ -424,6 +452,8 @@ in its frame numbers).
   hello and whenever it changes; `F0 7D 'F' 'S' 02 F7` asks for only that, without the screen.
   `F0 7D 'F' 'L' 01 F7` asks a firmware of the Felucca family its name (its editor's INFO): the answer starts with
   `FELUCCA SLOOP 2.8.4`, or `FELUCCA v2.1.1` from Skiff, told from Felucca by its identity (`FM-1_7xx`).
+- `src/macros.rs` and `macros/`: Macros, one text file per firmware family ([the format](macros/README.md));
+  `tools/sloop_macro_test.py` checks SLOOP's on a real FM-1.
 - `src/install.rs`: the installer, a port of M-VAVE's own web updater (`sdk/WebUpdate.js` in their
   source): the FM-1's updater asks for each block of the firmware and checks it itself.
 - `firmware/`: the Big Screen firmware package this app installs, and its build identity. Built from
