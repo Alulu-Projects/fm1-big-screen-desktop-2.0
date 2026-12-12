@@ -34,6 +34,8 @@ pub enum Step {
 #[derive(Clone, Debug)]
 pub struct Macro {
     pub name: String,
+    /// the heading it shows under (`group` lines in the file)
+    pub group: String,
     pub confirm: bool,
     pub about: String,
     pub steps: Vec<Step>,
@@ -105,13 +107,16 @@ fn parse_step(line: &str) -> Option<Step> {
 fn parse(src: &str) -> (Family, Vec<String>) {
     let mut f = Family { name: String::new(), matches: Vec::new(), macros: Vec::new() };
     let mut bad = Vec::new();
+    let mut group = String::new();
     for line in src.lines().filter(|l| !l.trim_start().starts_with('#') && !l.trim().is_empty()) {
         let cols: Vec<&str> = line.split('\t').collect();
         match cols[0].trim() {
             "family" => f.name = cols.get(1).unwrap_or(&"").to_string(),
+            "group" => group = cols.get(1).unwrap_or(&"").to_string(),
             "match" => f.matches = cols[1..].iter().map(|m| m.to_uppercase()).collect(),
             "macro" => f.macros.push(Macro {
                 name: cols.get(1).unwrap_or(&"").to_string(),
+                group: group.clone(),
                 confirm: cols.get(2) == Some(&"confirm"),
                 about: cols.get(3).unwrap_or(&"").to_string(),
                 steps: Vec::new(),
@@ -255,7 +260,7 @@ mod tests {
 
     #[test]
     fn a_hold_is_let_go_at_the_end_and_when_stopped() {
-        let m = Macro { name: "t".into(), confirm: false, about: "t".into(), steps: vec![Step::Hold(7), Step::Tap(14), Step::Wait(Duration::from_secs(1))] };
+        let m = Macro { name: "t".into(), group: String::new(), confirm: false, about: "t".into(), steps: vec![Step::Hold(7), Step::Tap(14), Step::Wait(Duration::from_secs(1))] };
         let t0 = Instant::now();
         let mut r = Run::new(&m, t0);
         let all: Vec<Cmd> = (0..40).flat_map(|i| r.tick(t0 + Duration::from_millis(50 * i))).collect();

@@ -1290,7 +1290,13 @@ impl App {
                     return;
                 }
                 egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+                    let mut heading = "";
                     for m in &f.macros {
+                        if m.group != heading {
+                            heading = &m.group;
+                            ui.add_space(6.0);
+                            ui.label(egui::RichText::new(heading).strong().size(15.0));
+                        }
                         let label = if m.confirm { format!("{}  ⚠", m.name) } else { m.name.clone() };
                         if ui.add_sized([260.0, 30.0], egui::Button::new(label)).on_hover_text(&m.about).clicked() {
                             if m.confirm { self.macro_ask = Some(m.clone()) } else { start = Some(m.clone()) }
