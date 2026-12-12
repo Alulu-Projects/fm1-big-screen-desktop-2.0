@@ -84,6 +84,7 @@ and keys are pressed the way you'd press them. All 52 macros that can be read ba
 (2026-12-12) with `tools/sloop_macro_test.py`, which runs them, reads each result back from SLOOP, and puts every
 setting back. Other firmwares get their own list as it's written: a list is one small text file in `macros/`
 ([how to write one](macros/README.md)).
+Video: [One Click Instead of Many Presses](https://youtu.be/X-9_XVQMpP8) (in German: [Ein Klick statt vieler Tastendrücke](https://youtu.be/U_0YZ5yzuaE)).
 
 ### Birds of the World (new in 1.3.52)
 
