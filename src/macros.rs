@@ -29,6 +29,8 @@ pub enum Step {
     /// A setting straight to a value through SLOOP's editor protocol (SET: scope 1 global, 0 the selected track):
     /// menu choices wrap round on the FM-1, so turning a knob can't land on one for sure.
     Set(u8, u8, i32),
+    /// The selected track's sound into user slot 0..31 (editor UP_STORE, cmd 19; the device names it itself)
+    Store(u8),
 }
 
 #[derive(Clone, Debug)]
@@ -98,6 +100,7 @@ fn parse_step(line: &str) -> Option<Step> {
         ["turn", k @ .., n] => Step::Turn(knob(&k.join(" "))?, n.parse().ok()?),
         ["wait", ms] => Step::Wait(Duration::from_millis(ms.parse().ok()?)),
         ["set", "global", id, v] => Step::Set(1, id.parse().ok().filter(|i: &u8| *i < 128)?, v.parse().ok()?),
+        ["store", "sound", n] => Step::Store(n.parse::<u8>().ok().filter(|n| (1..=32).contains(n))? - 1),
         ["set", "track", id, v] => Step::Set(0, id.parse().ok().filter(|i: &u8| *i < 128)?, v.parse().ok()?),
         _ => return None,
     })
@@ -171,6 +174,10 @@ impl Run {
                     t += GAP;
                 }
                 Step::Wait(d) => t += d,
+                Step::Store(slot) => {
+                    q.push((t, Cmd::Raw(vec![0xF0, 0x7D, b'F', b'L', 19, slot, 0, 0xF7])));
+                    t += Duration::from_millis(1200); // writes flash: allow 1 s
+                }
                 Step::Set(sc, id, v) => {
                     q.push((t, Cmd::Raw(set_msg(sc, id, v))));
                     t += GAP;
@@ -252,6 +259,8 @@ mod tests {
         assert_eq!(parse_step("turn KNOB 2 -3"), Some(Step::Turn(3, -3)));
         assert_eq!(parse_step("turn SELECT 4"), Some(Step::Turn(0, 4)));
         assert_eq!(parse_step("set global 2 1"), Some(Step::Set(1, 2, 1)));
+        assert_eq!(parse_step("store sound 31"), Some(Step::Store(30)));
+        assert_eq!(parse_step("store sound 33"), None);
         assert_eq!(set_msg(1, 2, 1), vec![0xF0, 0x7D, 0x46, 0x4C, 3, 1, 2, 1, 64, 0xF7]);
         assert_eq!(parse_step("hold GLO"), Some(Step::Hold(7)));
         assert_eq!(parse_step("hold key 3"), Some(Step::Hold(14 + 4)));

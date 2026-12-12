@@ -102,6 +102,12 @@ macro	Solo track 4	safe	Solos track 4 (solos add up; again to undo it): GLO + ke
   hold GLO
   key 8
   release GLO
+macro	Track level full	safe	The selected track's level to full, 127 (TRACKS → KNOB 2, track setting 0). On a muted track it stays muted.
+  set track 0 127
+macro	Track level 100	safe	The selected track's level to 100, SLOOP's usual level (track setting 0).
+  set track 0 100
+macro	Track level half	safe	The selected track's level to 64 (track setting 0).
+  set track 0 64
 group	Arpeggiator
 macro	Arp off	safe	The selected track's arpeggiator off: ARP → MODE = OFF [717] (track setting 17).
   set track 17 0
@@ -222,7 +228,11 @@ macro	Play section D	confirm	Section D plays from the next bar; stopped, it repl
   hold SAVE
   key 4
   release SAVE
-group	Clear and reset (asks first)
+group	Save and clear (asks first)
+macro	Save the sound to U31	confirm	Stores the selected track's sound in user slot U31, with an automatic name (ENGINE 31). Replaces what's in U31. Stop the loop first.
+  store sound 31
+macro	Save the sound to U32	confirm	Stores the selected track's sound in user slot U32, with an automatic name. Replaces what's in U32. Stop the loop first.
+  store sound 32
 macro	Clear the selected track	confirm	Holds REC until its ring is full, about 2 seconds: the selected track is emptied. Undo brings it back [609].
   hold REC
   wait 2500
