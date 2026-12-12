@@ -1246,7 +1246,8 @@ impl App {
         let mut stop = false;
         // its own window beside the app (never over the FM-1's screen): right of it on the same screen, else left
         let main = ctx.input(|i| i.viewport().outer_rect);
-        let (w, h) = (300.0, 560.0);
+        // as tall as the Big Screen window (its outer height, less the Macros title bar)
+        let (w, h) = (300.0, main.map(|r| r.height() - 32.0).unwrap_or(560.0).max(300.0));
         let at = main.map(|r| if r.max.x + 8.0 + w <= 1920.0 { egui::pos2(r.max.x + 8.0, r.min.y) } else { egui::pos2((r.min.x - 8.0 - w).max(0.0), r.min.y) });
         let mut builder = egui::ViewportBuilder::default().with_title("Macros").with_icon(app_icon())
             .with_inner_size([w, h]).with_always_on_top();
