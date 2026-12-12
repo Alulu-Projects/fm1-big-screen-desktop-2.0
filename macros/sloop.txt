@@ -1,0 +1,181 @@
+# SLOOP 2.8.5 (isod89). Every recipe is from SLOOP's GUIDE.md (line numbers in brackets).
+# Key numbers count the WHITE keys from the left (1 = F3), as SLOOP's guide does.
+family	SLOOP
+match	SLOOP
+macro	Play or stop	safe	Starts the loop, or stops it.
+  tap PLAY
+macro	Back to the tracks	safe	The main screen with the four tracks, from any page.
+  tap GLO
+  tap HOME
+macro	Undo	safe	Takes back the last recording, erase, clear or edit: EDIT + OCT- [608].
+  hold EDIT
+  tap OCT-
+  release EDIT
+macro	Redo	safe	Puts back what Undo took: EDIT + OCT+ [608].
+  hold EDIT
+  tap OCT+
+  release EDIT
+macro	Mute track 1	safe	Mutes track 1, or unmutes it: GLO + key 1 [447].
+  hold GLO
+  key 1
+  release GLO
+macro	Mute track 2	safe	Mutes track 2, or unmutes it: GLO + key 2 [447].
+  hold GLO
+  key 2
+  release GLO
+macro	Mute track 3	safe	Mutes track 3, or unmutes it: GLO + key 3 [447].
+  hold GLO
+  key 3
+  release GLO
+macro	Mute track 4	safe	Mutes track 4, or unmutes it: GLO + key 4 [447].
+  hold GLO
+  key 4
+  release GLO
+macro	Solo track 1	safe	Solos track 1 (solos add up; again to undo it): GLO + key 5 [448].
+  hold GLO
+  key 5
+  release GLO
+macro	Solo track 2	safe	Solos track 2 (solos add up; again to undo it): GLO + key 6 [448].
+  hold GLO
+  key 6
+  release GLO
+macro	Solo track 3	safe	Solos track 3 (solos add up; again to undo it): GLO + key 7 [448].
+  hold GLO
+  key 7
+  release GLO
+macro	Solo track 4	safe	Solos track 4 (solos add up; again to undo it): GLO + key 8 [448].
+  hold GLO
+  key 8
+  release GLO
+macro	Fill next bar	safe	The whole next bar plays as a fill: GLO + key 10 [450].
+  hold GLO
+  key 10
+  release GLO
+macro	Tempo up 5	safe	The tempo up 5 BPM, one detent at a time so the knob doesn't speed up: GLO + SELECT [454].
+  hold GLO
+  turn SELECT 1
+  wait 120
+  turn SELECT 1
+  wait 120
+  turn SELECT 1
+  wait 120
+  turn SELECT 1
+  wait 120
+  turn SELECT 1
+  wait 120
+  release GLO
+macro	Tempo down 5	safe	The tempo down 5 BPM, one detent at a time so the knob doesn't speed up: GLO + SELECT [454].
+  hold GLO
+  turn SELECT -1
+  wait 120
+  turn SELECT -1
+  wait 120
+  turn SELECT -1
+  wait 120
+  turn SELECT -1
+  wait 120
+  turn SELECT -1
+  wait 120
+  release GLO
+macro	Tap tempo 90	safe	Taps GLO + key 16 four times, 90 BPM apart [451]. Close to 90; fine-tune with Tempo up/down.
+  hold GLO
+  key 16
+  wait 387
+  key 16
+  wait 387
+  key 16
+  wait 387
+  key 16
+  release GLO
+macro	Tap tempo 100	safe	Taps GLO + key 16 four times, 100 BPM apart [451]. Close to 100; fine-tune with Tempo up/down.
+  hold GLO
+  key 16
+  wait 320
+  key 16
+  wait 320
+  key 16
+  wait 320
+  key 16
+  release GLO
+macro	Tap tempo 120	safe	Taps GLO + key 16 four times, 120 BPM apart [451]. Close to 120; fine-tune with Tempo up/down.
+  hold GLO
+  key 16
+  wait 220
+  key 16
+  wait 220
+  key 16
+  wait 220
+  key 16
+  release GLO
+macro	Key of C	safe	The song's key to C: SEL + a key [435].
+  hold SEL
+  key C4
+  release SEL
+macro	Key of D	safe	The song's key to D: SEL + a key [435].
+  hold SEL
+  key D4
+  release SEL
+macro	Key of E	safe	The song's key to E: SEL + a key [435].
+  hold SEL
+  key E4
+  release SEL
+macro	Key of F	safe	The song's key to F: SEL + a key [435].
+  hold SEL
+  key F3
+  release SEL
+macro	Key of G	safe	The song's key to G: SEL + a key [435].
+  hold SEL
+  key G3
+  release SEL
+macro	Key of A	safe	The song's key to A: SEL + a key [435].
+  hold SEL
+  key A3
+  release SEL
+macro	Octave back to 0	safe	OCT- and OCT+ together, a short press (held 5 s they'd start update mode, so it's let go at once) [196].
+  hold OCT-
+  tap OCT+
+  release OCT-
+macro	Clear the selected track	confirm	Holds REC until its ring is full, about 2 seconds: the selected track is emptied. Undo brings it back [609].
+  hold REC
+  wait 2500
+  release REC
+macro	Save loop to section A	confirm	Saves the loop into section A, over what's there: SAVE + key 5, twice (the second press says yes when it's used) [464].
+  hold SAVE
+  key 5
+  wait 600
+  key 5
+  release SAVE
+macro	Save loop to section B	confirm	Saves the loop into section B, over what's there: SAVE + key 6, twice (the second press says yes when it's used) [464].
+  hold SAVE
+  key 6
+  wait 600
+  key 6
+  release SAVE
+macro	Save loop to section C	confirm	Saves the loop into section C, over what's there: SAVE + key 7, twice (the second press says yes when it's used) [464].
+  hold SAVE
+  key 7
+  wait 600
+  key 7
+  release SAVE
+macro	Save loop to section D	confirm	Saves the loop into section D, over what's there: SAVE + key 8, twice (the second press says yes when it's used) [464].
+  hold SAVE
+  key 8
+  wait 600
+  key 8
+  release SAVE
+macro	Play section A	confirm	Section A plays from the next bar; stopped, it replaces the loop you're working on: SAVE + key 1 [462].
+  hold SAVE
+  key 1
+  release SAVE
+macro	Play section B	confirm	Section B plays from the next bar; stopped, it replaces the loop you're working on: SAVE + key 2 [462].
+  hold SAVE
+  key 2
+  release SAVE
+macro	Play section C	confirm	Section C plays from the next bar; stopped, it replaces the loop you're working on: SAVE + key 3 [462].
+  hold SAVE
+  key 3
+  release SAVE
+macro	Play section D	confirm	Section D plays from the next bar; stopped, it replaces the loop you're working on: SAVE + key 4 [462].
+  hold SAVE
+  key 4
+  release SAVE
