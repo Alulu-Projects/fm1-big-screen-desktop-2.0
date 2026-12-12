@@ -281,4 +281,13 @@ mod tests {
         assert_eq!(r.stop(), vec![Cmd::Press(7, false)]);
         assert!(r.done());
     }
+
+    #[test]
+    fn text_draws() {
+        for (_, src) in FILES {
+            for c in src.chars() {
+                assert!(c.is_ascii() || "–—’“”".contains(c), "{c:?} may not draw in the app's font");
+            }
+        }
+    }
 }

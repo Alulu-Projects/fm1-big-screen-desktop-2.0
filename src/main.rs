@@ -524,6 +524,8 @@ struct App {
     /// Macros (macros.rs): the panel open, the macro running, the one waiting for "Yes" (it clears or saves).
     macros_open: bool,
     macro_run: Option<macros::Run>,
+    /// the last macro done and when, said in the Macros window (never over the FM-1's screen)
+    macro_done: Option<(String, Instant)>,
     macro_ask: Option<macros::Macro>,
     /// Double on: the bottom bar's room shows its sliders (else the buttons).
     double_view: bool,
@@ -683,6 +685,7 @@ impl App {
             tour_stop: false,
             macros_open: false,
             macro_run: None,
+            macro_done: None,
             macro_ask: None,
             double_view: false,
             voice_out: None,
@@ -1227,7 +1230,7 @@ impl App {
             if r.done() {
                 let name = r.name.clone();
                 self.macro_run = None;
-                self.sh_toast = Some((format!("Done: {name}"), Instant::now()));
+                self.macro_done = Some((name.clone(), Instant::now()));
                 shuttle::say(&format!("Done: {}", Self::spoken(&name)));
             } else {
                 ctx.request_repaint_after(Duration::from_millis(20));
@@ -1270,13 +1273,19 @@ impl App {
                     return;
                 };
                 ui.label(egui::RichText::new(format!("{}: one click each", f.name)).strong());
-                if let Some(r) = &self.macro_run {
-                    ui.label(format!("Doing: {}", r.name));
-                    if ui.button("Stop").clicked() {
-                        stop = true;
+                // one status line, always the same height, so the list never jumps: Doing… (Stop) or Done
+                ui.allocate_ui_with_layout(egui::vec2(ui.available_width(), 30.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                    if let Some(r) = &self.macro_run {
+                        ui.label(format!("Doing: {}", r.name));
+                        if ui.small_button("Stop").clicked() {
+                            stop = true;
+                        }
+                    } else if let Some((n, at)) = self.macro_done.as_ref().filter(|(_, at)| at.elapsed() < Duration::from_secs(4)) {
+                        let _ = at;
+                        ui.label(egui::RichText::new(format!("Done: {n}")).strong().color(egui::Color32::from_rgb(120, 220, 120)));
+                        ctx.request_repaint_after(Duration::from_millis(250));
                     }
-                    return;
-                }
+                });
                 if let Some(m) = self.macro_ask.clone() {
                     ui.label(egui::RichText::new(format!("{}?", m.name)).strong());
                     ui.label(&m.about);
@@ -1314,7 +1323,7 @@ impl App {
                 shuttle::say("Stopped");
             }
         }
-        if let Some(m) = start {
+        if let Some(m) = start.filter(|_| self.macro_run.is_none()) {
             self.macro_ask = None;
             self.macro_run = Some(macros::Run::new(&m, Instant::now()));
             ctx.request_repaint();

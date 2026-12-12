@@ -47,27 +47,27 @@ macro	Tempo down 5	safe	The tempo down 5 BPM, one detent at a time so the knob d
   turn SELECT -1
   wait 120
   release GLO
-macro	Click off	safe	The metronome off: GLO → GLOBAL → CLICK = OFF [721, 338], set straight (SLOOP's editor SET, global 2).
+macro	Click off	safe	The metronome off: GLO > GLOBAL > CLICK = OFF [721, 338], set straight (SLOOP's editor SET, global 2).
   set global 2 0
 macro	Click on	safe	The metronome on whenever it plays: CLICK = ON [721, 338].
   set global 2 2
 macro	Click only when recording	safe	The metronome only while a track records: CLICK = REC [721, 338].
   set global 2 1
-macro	Tempo 80	safe	The tempo to exactly 80 BPM (GLO → GLOBAL → BPM, global 0).
+macro	Tempo 80	safe	The tempo to exactly 80 BPM (GLO > GLOBAL > BPM, global 0).
   set global 0 80
-macro	Tempo 90	safe	The tempo to exactly 90 BPM (GLO → GLOBAL → BPM, global 0).
+macro	Tempo 90	safe	The tempo to exactly 90 BPM (GLO > GLOBAL > BPM, global 0).
   set global 0 90
-macro	Tempo 100	safe	The tempo to exactly 100 BPM (GLO → GLOBAL → BPM, global 0).
+macro	Tempo 100	safe	The tempo to exactly 100 BPM (GLO > GLOBAL > BPM, global 0).
   set global 0 100
-macro	Tempo 110	safe	The tempo to exactly 110 BPM (GLO → GLOBAL → BPM, global 0).
+macro	Tempo 110	safe	The tempo to exactly 110 BPM (GLO > GLOBAL > BPM, global 0).
   set global 0 110
-macro	Tempo 120	safe	The tempo to exactly 120 BPM (GLO → GLOBAL → BPM, global 0).
+macro	Tempo 120	safe	The tempo to exactly 120 BPM (GLO > GLOBAL > BPM, global 0).
   set global 0 120
-macro	Swing off	safe	Swing for all tracks to 0 (GLOBAL → SWING, global 1).
+macro	Swing off	safe	Swing for all tracks to 0 (GLOBAL > SWING, global 1).
   set global 1 0
-macro	Swing 25	safe	A light swing for all tracks: GLOBAL → SWING 25.
+macro	Swing 25	safe	A light swing for all tracks: GLOBAL > SWING 25.
   set global 1 25
-macro	Swing 50	safe	A strong swing for all tracks: GLOBAL → SWING 50.
+macro	Swing 50	safe	A strong swing for all tracks: GLOBAL > SWING 50.
   set global 1 50
 group	Mix
 macro	Mute track 1	safe	Mutes track 1, or unmutes it: GLO + key 1 [447].
@@ -102,26 +102,26 @@ macro	Solo track 4	safe	Solos track 4 (solos add up; again to undo it): GLO + ke
   hold GLO
   key 8
   release GLO
-macro	Track level full	safe	The selected track's level to full, 127 (TRACKS → KNOB 2, track setting 0). On a muted track it stays muted.
+macro	Track level full	safe	The selected track's level to full, 127 (TRACKS > KNOB 2, track setting 0). On a muted track it stays muted.
   set track 0 127
 macro	Track level 100	safe	The selected track's level to 100, SLOOP's usual level (track setting 0).
   set track 0 100
 macro	Track level half	safe	The selected track's level to 64 (track setting 0).
   set track 0 64
 group	Arpeggiator
-macro	Arp off	safe	The selected track's arpeggiator off: ARP → MODE = OFF [717] (track setting 17).
+macro	Arp off	safe	The selected track's arpeggiator off: ARP > MODE = OFF [717] (track setting 17).
   set track 17 0
-macro	Arp up	safe	The selected track's arpeggiator on, going up: ARP → MODE = UP [717].
+macro	Arp up	safe	The selected track's arpeggiator on, going up: ARP > MODE = UP [717].
   set track 17 1
-macro	Arp down	safe	The selected track's arpeggiator on, down: ARP → MODE [717] (track setting 17).
+macro	Arp down	safe	The selected track's arpeggiator on, down: ARP > MODE [717] (track setting 17).
   set track 17 2
-macro	Arp up and down	safe	The selected track's arpeggiator on, up and down: ARP → MODE [717] (track setting 17).
+macro	Arp up and down	safe	The selected track's arpeggiator on, up and down: ARP > MODE [717] (track setting 17).
   set track 17 3
-macro	Arp random	safe	The selected track's arpeggiator on, random: ARP → MODE [717] (track setting 17).
+macro	Arp random	safe	The selected track's arpeggiator on, random: ARP > MODE [717] (track setting 17).
   set track 17 4
-macro	Arp hold on	safe	Notes keep playing after you let go: ARP 2 → HOLD ON [718] (track setting 23). With the arp off it is KBD HOLD [743].
+macro	Arp hold on	safe	Notes keep playing after you let go: ARP 2 > HOLD ON [718] (track setting 23). With the arp off it is KBD HOLD [743].
   set track 23 1
-macro	Arp hold off	safe	Notes stop when you let go: ARP 2 → HOLD OFF [718].
+macro	Arp hold off	safe	Notes stop when you let go: ARP 2 > HOLD OFF [718].
   set track 23 0
 group	Key, scale and chords
 macro	Key of C	safe	The song's key to C: SEL + a key [435].
@@ -180,7 +180,7 @@ macro	Pattern length 32 steps	safe	The selected track's pattern is 32 steps long
 macro	Pattern length 64 steps	safe	The selected track's pattern is 64 steps long (track setting 29 LEN); notes past the end are kept, just not played.
   set track 29 64
 group	MIDI
-macro	Tracks on MIDI ch 1-4	safe	Track 1-4 send and receive on MIDI channels 1-4 (GLO → MIDI: CH1-CH3 globals 33-35, CH4 global 24).
+macro	Tracks on MIDI ch 1-4	safe	Track 1-4 send and receive on MIDI channels 1-4 (GLO > MIDI: CH1-CH3 globals 33-35, CH4 global 24).
   set global 33 1
   set global 34 2
   set global 35 3
@@ -237,9 +237,9 @@ macro	Clear the selected track	confirm	Holds REC until its ring is full, about 2
   hold REC
   wait 2500
   release REC
-macro	Clear the pattern	confirm	Erases the selected track's notes (TOOLS → CLRSQ GO, global 22). Undo can bring them back [608].
+macro	Clear the pattern	confirm	Erases the selected track's notes (TOOLS > CLRSQ GO, global 22). Undo can bring them back [608].
   set global 22 1
-macro	Reset the sound	confirm	The selected track's sound back to its starting settings (TOOLS → INIT GO, global 23).
+macro	Reset the sound	confirm	The selected track's sound back to its starting settings (TOOLS > INIT GO, global 23).
   set global 23 1
-macro	New project	confirm	Starts a new empty project (TOOLS → NEW GO, global 31). Anything not saved is lost.
+macro	New project	confirm	Starts a new empty project (TOOLS > NEW GO, global 31). Anything not saved is lost.
   set global 31 1
