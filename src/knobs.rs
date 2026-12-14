@@ -18,6 +18,9 @@ pub const BUTTONS: [&str; 14] = ["OCT-", "OCT+", "FX", "SEL", "ENV", "LFO", "EDI
 /// The order the buttons are drawn in (left to right).
 const BUTTON_ROW: [usize; 14] = [0, 1, 8, 6, 3, 4, 5, 2, 7, 10, 11, 9, 13, 12];
 const MASTER: usize = 7;
+/// PLAY's id, and its red glow while Volume Clamping is on.
+const PLAY_ID: usize = 12;
+const CLAMP_RED: Color32 = Color32::from_rgb(170, 25, 25);
 /// Points of drag for one click of an encoder.
 const DRAG_PER_CLICK: f32 = 12.0;
 
@@ -193,7 +196,7 @@ pub fn b3_hotspot(x: f32, y: f32) -> Option<u8> {
 pub const TAP: std::time::Duration = std::time::Duration::from_millis(250);
 static TAPS: std::sync::Mutex<Vec<(u8, std::time::Instant)>> = std::sync::Mutex::new(Vec::new());
 
-pub fn lights_ui(ui: &mut egui::Ui, l: Lights, played: u32, seen: bool, held: &mut u64, press: &mut dyn FnMut(u8, bool)) {
+pub fn lights_ui(ui: &mut egui::Ui, l: Lights, played: u32, seen: bool, clamped: bool, held: &mut u64, press: &mut dyn FnMut(u8, bool)) {
     let mut now_held = 0u64;
     let now = std::time::Instant::now();
     let mut taps = TAPS.lock().unwrap();
@@ -225,9 +228,11 @@ pub fn lights_ui(ui: &mut egui::Ui, l: Lights, played: u32, seen: bool, held: &m
         hit(ui.interact(r, ui.id().with(("btn", id)), Sense::click_and_drag()), id as u8, &mut now_held);
         let on = btns >> id & 1 == 1 || now_held >> id & 1 == 1;
         let dim = l.glow_btns >> id & 1 == 1;
-        p.rect_filled(r, 6.0, if on { glow } else if dim { soft_btn } else { Color32::from_gray(45) });
+        // Volume Clamping on: the FM-1's PLAY glows with its red LED (volclamp.rs); here too
+        let red = clamped && id == PLAY_ID && !on;
+        p.rect_filled(r, 6.0, if red { CLAMP_RED } else if on { glow } else if dim { soft_btn } else { Color32::from_gray(45) });
         p.text(r.center(), Align2::CENTER_CENTER, BUTTONS[id], FontId::proportional((bh * 0.42).clamp(10.0, 17.0)),
-            if on { Color32::BLACK } else { Color32::from_gray(170) });
+            if on { Color32::BLACK } else if red { Color32::WHITE } else { Color32::from_gray(170) });
     }
     // the keys: 16 white (F G A B C D E F G A B C D E F G), 11 black
     let top = area.top() + bh + 6.0;

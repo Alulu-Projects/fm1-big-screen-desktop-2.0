@@ -37,6 +37,7 @@ mod speak;
 mod voice;
 mod staff;
 mod usbname;
+mod volclamp;
 #[cfg(target_os = "macos")]
 mod reopen;
 
@@ -237,6 +238,11 @@ struct Shared {
     fs_bright: Option<u8>,
     /// How often, and when last, the app asked that build for its brightness (it stops after a few unanswered).
     fs_bright_asked: (u8, Option<Instant>),
+    /// Volume Clamping (volclamp.rs), when the firmware answered: `Some(None)` OFF, `Some(Some(p))` clamped at p %.
+    /// `None`: no answer (another firmware): no control.
+    vol_clamp: Option<Option<u8>>,
+    /// How often, and when last, the app asked for it (it stops after a few unanswered).
+    vol_clamp_asked: (u8, Option<Instant>),
 }
 
 /// The FM-1's MIDI ports (USB or Bluetooth), open both ways.
@@ -375,6 +381,10 @@ fn hellos(
 /// original on a Mac (which has no mirror, but is worth recognising to say so). On Windows, close
 /// other apps using the FM-1 first: there a MIDI port can only be open in one app at a time.
 fn is_fm1(name: &str) -> bool {
+    // FM1_ONLY_PORT (tests with a pretend FM-1, examples/clampsim.rs): that port alone, a real FM-1 left untouched
+    if let Ok(only) = std::env::var("FM1_ONLY_PORT") {
+        return name == only;
+    }
     let n = name.to_lowercase();
     // Windows may list it as just "USB-Midi" (a keyboard's "… (USB MIDI)" doesn't count).
     // Its updater, waiting mid-update, may have a name of its own.
@@ -786,6 +796,39 @@ impl App {
         self.dim_tint = if self.dimmable && self.match_fm1 { screen_tint(self.screen_bright) } else { Color32::WHITE };
     }
 
+    /// Volume Clamping (volclamp.rs): asked of our Big Screen builds once the screen comes (a few times, 2 s apart,
+    /// then no more: another firmware never answers and the app shows no control).
+    fn clamp_sync(&mut self, ctx: &egui::Context) {
+        let Some(l) = self.link.as_ref().filter(|l| !l.fb.is_active()) else { return };
+        let mut s = self.shared.lock().unwrap();
+        if s.vol_clamp.is_none() && s.screen_since.is_some() && s.vol_clamp_asked.0 < 5
+            && s.vol_clamp_asked.1.is_none_or(|t| t.elapsed() > Duration::from_secs(2)) {
+            s.vol_clamp_asked = (s.vol_clamp_asked.0 + 1, Some(Instant::now()));
+            let _ = l.out.lock().unwrap().send(&volclamp::ASK);
+            ctx.request_repaint_after(Duration::from_secs(2));
+        }
+    }
+
+    /// The firmware's Volume Clamping, if it has it (`Some(None)`: OFF).
+    fn vol_clamp(&self) -> Option<Option<u8>> {
+        self.shared.lock().unwrap().vol_clamp
+    }
+
+    /// A red light, "Volume clamping on" (the FM-1's PLAY glows red too): `big` for the dark room of the hidden bar.
+    fn clamp_light(ui: &mut egui::Ui, pct: u8, big: bool) -> egui::Response {
+        let text = format!("Volume clamping on: {pct}%");
+        let font = if big { FontId::proportional(24.0) } else { egui::TextStyle::Button.resolve(ui.style()) };
+        let galley = ui.painter().layout_no_wrap(text.clone(), font, Color32::WHITE);
+        let d = galley.size().y.max(14.0);
+        let (rect, resp) = ui.allocate_exact_size(vec2(d + 10.0 + galley.size().x + 8.0, d + 8.0), egui::Sense::hover());
+        let p = ui.painter();
+        let c = rect.left_center() + vec2(4.0 + d / 2.0, 0.0);
+        p.circle_filled(c, d / 2.0 + 3.0, Color32::from_rgba_unmultiplied(255, 40, 40, 70)); // the glow
+        p.circle_filled(c, d / 2.0, Color32::from_rgb(235, 30, 30));
+        p.galley(egui::pos2(c.x + d / 2.0 + 8.0, rect.center().y - galley.size().y / 2.0), galley, Color32::WHITE);
+        resp.on_hover_text(format!("The FM-1 is never louder than MASTER at {pct}% (its PLAY button glows red while it's on). Change it with Volume clamping in the app's buttons, or on the FM-1: hold ENV + LFO 1 s and turn MASTER"))
+    }
+
     /// The FM-1 screen's brightness as a wide slider with four stops (25, 50, 75, 100%), in the hidden bar's dark room
     /// (nothing moves). Click anywhere on it or drag; the arrow keys step it while it has focus.
     fn dim_row(&mut self, ui: &mut egui::Ui) {
@@ -798,7 +841,13 @@ impl App {
                     ui.ctx().request_repaint();
                 }
                 ui.add_space(10.0);
-                ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| self.dim_slider(ui));
+                ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                    if let Some(Some(p)) = self.vol_clamp() {
+                        Self::clamp_light(ui, p, true);   // (always in sight: the bar's buttons hide)
+                        ui.add_space(24.0);
+                    }
+                    self.dim_slider(ui)
+                });
             });
         });
     }
@@ -2536,6 +2585,32 @@ impl App {
                     self.store();
                 }
             }
+            // Volume Clamping (volclamp.rs), when the firmware has it: OFF or 10..95 %, and a red light while it's on
+            if let Some(cur) = self.vol_clamp() {
+                if let Some(p) = cur {
+                    let w = Self::width_for(ui, &[&format!("Volume clamping on: {p}%")]) + 30.0;
+                    Self::fit(ui, w);
+                    Self::clamp_light(ui, p, false);
+                }
+                let mut pick = cur;
+                Self::fit(ui, Self::combo_w(ui, 190.0));
+                egui::ComboBox::from_id_salt("vol_clamp").selected_text(format!("Volume clamping: {}", volclamp::name(cur))).width(190.0).show_ui(ui, |ui| {
+                    ui.selectable_value(&mut pick, None, "OFF");
+                    if cur.is_some_and(|p| !volclamp::choices().any(|c| c == p)) {
+                        ui.selectable_value(&mut pick, cur, volclamp::name(cur));   // (set on the FM-1: 33 %)
+                    }
+                    for c in volclamp::choices() {
+                        ui.selectable_value(&mut pick, Some(c), volclamp::name(Some(c)));
+                    }
+                }).response.on_hover_text("Volume clamping, for kids: the FM-1 is never louder than MASTER at this level. MASTER still works all the way, only quieter. Kept on the FM-1 after power-off; its PLAY button glows red while it's on");
+                if pick != cur {
+                    if let Some(l) = &self.link {
+                        let _ = l.out.lock().unwrap().send(&volclamp::set(pick));
+                    }
+                    self.shared.lock().unwrap().vol_clamp = Some(pick);   // (its answer says it again)
+                    ui.ctx().request_repaint();
+                }
+            }
             let w = Self::width_for(ui, &["Leave full screen", "Full screen"]);
             Self::fit(ui, w);
             if ui.add_sized([w, h], egui::Button::new(if self.full_screen { "Leave full screen" } else { "Full screen" })).clicked() {
@@ -2670,6 +2745,8 @@ fn open(name: &str, shared: Arc<Mutex<Shared>>, played: Arc<Mutex<keys::Played>>
         s.screen_since = None;
         s.fs_bright = None;
         s.fs_bright_asked = (0, None);
+        s.vol_clamp = None;
+        s.vol_clamp_asked = (0, None);
     }
     let base: Arc<std::sync::atomic::AtomicBool> = Arc::default();
     let base_in = base.clone();
@@ -2734,6 +2811,10 @@ fn open(name: &str, shared: Arc<Mutex<Shared>>, played: Arc<Mutex<keys::Played>>
                 }
                 if m.len() == 7 && m[..5] == [0xF0, 0x7D, b'F', b'S', 0x0B] && m[6] == 0xF7 && (4..=16).contains(&m[5]) {
                     s.fs_bright = Some(m[5]);     // our build dims the FM-1's screen (fm1bs_panel.c FM1BS_DIM)
+                    ctx.request_repaint();
+                }
+                if let Some(v) = volclamp::answer(m) {
+                    s.vol_clamp = Some(v);        // Volume Clamping: the answer, or a change (also from the FM-1's buttons)
                     ctx.request_repaint();
                 }
                 if let Some(l) = knobs::lights(m) {
@@ -3196,6 +3277,7 @@ impl eframe::App for App {
         }
         // No FM-1 with the spyglass in this window: no panel over it, the spyglass goes on with the keyboard.
         self.dim_sync(ctx);
+        self.clamp_sync(ctx);
         let no_fm1 = self.link.is_none() && self.install.is_none();
         let spyglass_alone = no_fm1 && self.glass_on && !self.glass_float;
         let showing_help = (need.is_some() || self.install.is_some()) && !spyglass_alone;
@@ -3230,9 +3312,14 @@ impl eframe::App for App {
             // hidden, but its room kept (dark): the FM-1's screen never changes size when the buttons come and go.
             // An FM-1 that dims its screen: its levels there, big (dim_row)
             let row = self.dimmable && self.bar_h >= 70.0;
+            let clamp = self.vol_clamp().flatten().filter(|_| self.bar_h >= 40.0);
             let room = egui::TopBottomPanel::bottom("buttons").exact_height(self.bar_h).show_separator_line(false)
                 .frame(egui::Frame::new().fill(Color32::BLACK).inner_margin(egui::Margin::symmetric(14, 0)))
-                .show(ctx, |ui| if row { self.dim_row(ui) });
+                .show(ctx, |ui| if row {
+                    self.dim_row(ui)
+                } else if let Some(p) = clamp {
+                    ui.horizontal_centered(|ui| Self::clamp_light(ui, p, self.bar_h >= 50.0));   // Volume clamping: in sight
+                });
             if row {
                 self.dim_row_at = Some(room.response.rect);
             }
@@ -3280,9 +3367,10 @@ impl eframe::App for App {
             let held = &mut self.panel_held;
             let got = self.shared.lock().unwrap().lights;
             let (l, seen) = (got.unwrap_or_default(), got.is_some());
+            let clamped = self.shared.lock().unwrap().vol_clamp.flatten().is_some();   // (PLAY's glow drawn red, as on the FM-1)
             egui::TopBottomPanel::bottom("lights").exact_height(150.0).show_separator_line(false)
                 .frame(egui::Frame::new().fill(Color32::from_gray(12)).inner_margin(egui::Margin::same(6)))
-                .show(ctx, |ui| knobs::lights_ui(ui, l, knobs::played_keys(&played), seen, held, &mut |id, down| {
+                .show(ctx, |ui| knobs::lights_ui(ui, l, knobs::played_keys(&played), seen, clamped, held, &mut |id, down| {
                     for lk in &links {
                         { if down && id >= 14 { birds::key(id - 14) } lk.send_remote(&knobs::press(id, down), |p| p.press(id, down)); }
                     }
