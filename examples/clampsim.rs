@@ -4,6 +4,9 @@
 //! fm1bs_panel.c does. It starts clamped at 33 % (as the user's FM-1); after SIM_COMBO_AT seconds (if set) it changes
 //! to 45 % by itself, as the ENV + LFO combination on a real FM-1 would.
 //!   cargo run --release --example clampsim, then the app with FM1_ONLY_PORT="VCSIM Clamp" (that port alone)
+// (virtual MIDI ports: Mac and Linux only; on Windows it says so)
+#[cfg(unix)]
+mod sim {
 use midir::os::unix::{VirtualInput, VirtualOutput};
 use midir::{MidiInput, MidiOutput};
 use std::sync::{Arc, Mutex};
@@ -23,7 +26,7 @@ fn of_app(v: u8) -> u8 {
     if v == 0 || v >= 100 { 0 } else { v.max(10) }
 }
 
-fn main() {
+pub fn main() {
     let sim = Arc::new(Mutex::new(Sim { clamp: 33, hello_at: None, full: true, answer: false }));
     let out = MidiOutput::new(NAME).unwrap().create_virtual(NAME).unwrap();
     let out = Arc::new(Mutex::new(out));
@@ -101,4 +104,15 @@ fn main() {
             lights_at = Instant::now();
         }
     }
+}
+}
+
+#[cfg(unix)]
+fn main() {
+    sim::main()
+}
+
+#[cfg(not(unix))]
+fn main() {
+    eprintln!("clampsim needs virtual MIDI ports: Mac or Linux");
 }
