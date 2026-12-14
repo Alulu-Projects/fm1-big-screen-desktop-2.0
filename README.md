@@ -57,6 +57,24 @@ it speaks through your screen reader; otherwise in Windows' voice. On Linux it r
 it's installed (`sudo apt install tesseract-ocr`), through Orca when it's running, else `spd-say`; without Tesseract,
 only the sound names are spoken.
 
+### Volume Clamping: kids can't blast it (new in 1.3.55)
+
+The FM-1 is loud, and its MASTER knob is easy to turn all the way up. **Volume Clamping** sets a top limit: MASTER's
+whole travel is spread over 0 up to the limit, so the FM-1 is never louder than that, whoever turns the knob. It's kept
+on the FM-1 itself, so it's still there after a power-off and with no computer plugged in.
+
+- **From the app:** the **Volume clamping** menu in the bar (after Screen): **OFF**, or **10%** to **95%** in steps of 5.
+  The menu only shows when the FM-1's firmware has Volume Clamping.
+- **On the FM-1:** hold **ENV + LFO** for a second, then turn **MASTER**: the screen shows **VOL CLAMP nn%**; let go to
+  set it. MASTER all the way up turns it **OFF**.
+- **A red light:** while it's on, the app shows a red **"Volume clamping on: nn%"** (also when the bar is hidden), and the
+  FM-1's **PLAY** button glows dim red (drawn red on the app's Lights strip too). Change it on the FM-1 and the app follows.
+- **Firmware needed:** our [SLOOP Big Screen build](https://aikellogg.com/#/bigscreen-fws) with Volume Clamping
+  (SLOOP 2.8.5 by isod89; Volume Clamping is our addition). It caps the speaker and the 3.5 mm output; the USB audio
+  stream to a computer is not capped.
+
+Video: [Volume Clamping: Kids Can't Blast It](https://youtu.be/Mkve1UoV2so)
+
 ### Macros: one click for jobs that take many presses (new in 1.3.54)
 
 Click **Macros** in the bar (or press **K**) and a window opens beside the big screen (never over it), as tall as
