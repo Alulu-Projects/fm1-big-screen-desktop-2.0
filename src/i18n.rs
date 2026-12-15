@@ -140,6 +140,18 @@ mod tests {
     }
 
     #[test]
+    fn knob_and_button_tips_in_every_language() {
+        use crate::knobs::{BUTTONS, BUTTON_TIPS, KNOB_TIPS, NAMES};
+        for (en, name) in KNOB_TIPS.iter().zip(NAMES).chain(BUTTON_TIPS.iter().zip(BUTTONS)) {
+            assert!(en.starts_with(&format!("{name}: ")), "{en}");
+            for lang in 1..LANGS.len() as u8 {
+                let t = table(lang).unwrap().get(en).copied().unwrap_or_else(|| panic!("lang {lang}: no {en:?}"));
+                assert!(t.starts_with(&format!("{name}")) && t != *en, "lang {lang}: {t:?}"); // the printed name first
+            }
+        }
+    }
+
+    #[test]
     fn tables_keep_their_holes() {
         for (i, t) in [es::T, pt::T, fr::T, de::T, it::T].iter().enumerate() {
             for (en, other) in t.iter() {

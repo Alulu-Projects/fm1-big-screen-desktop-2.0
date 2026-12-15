@@ -15,6 +15,35 @@ use std::time::{Duration, Instant};
 pub const NAMES: [&str; 8] = ["SELECT", "ALGORITHM", "KNOB 1", "KNOB 2", "KNOB 3", "KNOB 4", "PRESETS", "MASTER"];
 /// The buttons by id (0..13), as the FM-1's panel prints them.
 pub const BUTTONS: [&str; 14] = ["OCT-", "OCT+", "FX", "SEL", "ENV", "LFO", "EDIT", "GLO", "HOME", "SAVE", "ARP", "SEQ", "PLAY", "REC"];
+/// What each knob does, shown on hover (translated; the printed names stay as they are). KNOB 1..4 change with the
+/// page (and the firmware), so they're said in general.
+pub const KNOB_TIPS: [&str; 8] = [
+    "SELECT: turns the page or moves along the choices",
+    "ALGORITHM: the FM algorithm (how the operators connect)",
+    "KNOB 1: the first of four knobs; what it changes depends on the page shown",
+    "KNOB 2: the second of four knobs; what it changes depends on the page shown",
+    "KNOB 3: the third of four knobs; what it changes depends on the page shown",
+    "KNOB 4: the fourth of four knobs; what it changes depends on the page shown",
+    "PRESETS: pick a sound",
+    "MASTER: master volume",
+];
+/// What each button does (by id, as BUTTONS), shown on hover.
+pub const BUTTON_TIPS: [&str; 14] = [
+    "OCT-: the keys an octave down",
+    "OCT+: the keys an octave up",
+    "FX: effects",
+    "SEL: select or confirm, as the screen says",
+    "ENV: the envelope (attack, decay, sustain, release)",
+    "LFO: the LFO, for vibrato and tremolo",
+    "EDIT: edit the sound",
+    "GLO: global settings",
+    "HOME: back to the main page",
+    "SAVE: save your changes",
+    "ARP: arpeggiator",
+    "SEQ: step sequencer",
+    "PLAY: start or stop",
+    "REC: record",
+];
 /// The order the buttons are drawn in (left to right).
 const BUTTON_ROW: [usize; 14] = [0, 1, 8, 6, 3, 4, 5, 2, 7, 10, 11, 9, 13, 12];
 const MASTER: usize = 7;
@@ -112,11 +141,11 @@ pub fn knobs_ui(ui: &mut egui::Ui, k: &mut Knobs, send: &mut dyn FnMut(&[u8])) {
     for i in 0..NAMES.len() {
         let c = Pos2::new(x0 + cell * (i as f32 + 0.5), area.top() + r + 6.0);
         let hit = Rect::from_center_size(c, vec2(cell, cell));
-        let resp = ui.interact(hit, ui.id().with(("knob", i)), Sense::drag()).on_hover_text(if i == MASTER {
+        let resp = ui.interact(hit, ui.id().with(("knob", i)), Sense::drag()).on_hover_text(format!("{}\n\n{}", crate::i18n::tr(KNOB_TIPS[i]), if i == MASTER {
             crate::i18n::tr("Drag up or right (or scroll) to turn MASTER up. The FM-1's own MASTER knob takes over when you move it.")
         } else {
             crate::i18n::tr("Drag up or right (or scroll) to turn it clockwise, down or left the other way: one click every few points, as the real knob.")
-        });
+        }));
         let mut d = resp.drag_delta().x - resp.drag_delta().y;
         if resp.hovered() {
             d += ui.input(|inp| inp.smooth_scroll_delta.y) * 0.5;
@@ -225,7 +254,8 @@ pub fn lights_ui(ui: &mut egui::Ui, l: Lights, played: u32, seen: bool, clamped:
     let bw = area.width() / BUTTON_ROW.len() as f32;
     for (j, &id) in BUTTON_ROW.iter().enumerate() {
         let r = Rect::from_min_size(Pos2::new(area.left() + bw * j as f32, area.top()), vec2(bw, bh)).shrink(3.0);
-        hit(ui.interact(r, ui.id().with(("btn", id)), Sense::click_and_drag()), id as u8, &mut now_held);
+        hit(ui.interact(r, ui.id().with(("btn", id)), Sense::click_and_drag()).on_hover_text(crate::i18n::tr(BUTTON_TIPS[id])),
+            id as u8, &mut now_held);
         let on = btns >> id & 1 == 1 || now_held >> id & 1 == 1;
         let dim = l.glow_btns >> id & 1 == 1;
         // Volume Clamping on: the FM-1's PLAY glows with its red LED (volclamp.rs); here too
