@@ -166,7 +166,7 @@ impl Glass {
             if g.size().x <= room { g } else { p.layout_no_wrap(text, FontId::proportional(size * room / g.size().x), TEXT) }
         };
         let (name, detail, keys, vel) = match &self.shown {
-            None => (String::new(), "play a note".to_string(), vec![], None),
+            None => (String::new(), crate::i18n::tr("play a note").to_string(), vec![], None),
             Some(Shown::Note(n, vel)) => {
                 let mut detail = format!("{}   {:.1} Hz", note_name(*n), note_hz(*n));
                 if let Some(v) = vel {

@@ -45,7 +45,7 @@ pub fn is_pair(notes: &[u8]) -> bool {
 
 /// "minor 3rd" for E3 G3, "5th" for C3 G3 C4, "octave" for C3 C4.
 pub fn interval_name(notes: &[u8]) -> Option<&'static str> {
-    pair(notes).map(|(lo, hi)| INTERVALS[((hi + 12 - lo) % 12) as usize])
+    pair(notes).map(|(lo, hi)| crate::i18n::tr(INTERVALS[((hi + 12 - lo) % 12) as usize]))
 }
 
 /// "C major", "C major / E", "Am7", "E + G" for an interval; None if it isn't a chord it knows.
@@ -65,7 +65,7 @@ pub fn chord_name(notes: &[u8]) -> Option<String> {
             if set != pcs {
                 continue;
             }
-            let name = format!("{}{}", NOTE_NAMES[root as usize], suffix);
+            let name = format!("{}{}", NOTE_NAMES[root as usize], crate::i18n::tr(suffix));
             if root == bass {
                 return Some(name); // root position wins outright
             }

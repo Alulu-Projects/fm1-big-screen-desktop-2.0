@@ -113,9 +113,9 @@ pub fn knobs_ui(ui: &mut egui::Ui, k: &mut Knobs, send: &mut dyn FnMut(&[u8])) {
         let c = Pos2::new(x0 + cell * (i as f32 + 0.5), area.top() + r + 6.0);
         let hit = Rect::from_center_size(c, vec2(cell, cell));
         let resp = ui.interact(hit, ui.id().with(("knob", i)), Sense::drag()).on_hover_text(if i == MASTER {
-            "Drag up or right (or scroll) to turn MASTER up. The FM-1's own MASTER knob takes over when you move it."
+            crate::i18n::tr("Drag up or right (or scroll) to turn MASTER up. The FM-1's own MASTER knob takes over when you move it.")
         } else {
-            "Drag up or right (or scroll) to turn it clockwise, down or left the other way: one click every few points, as the real knob."
+            crate::i18n::tr("Drag up or right (or scroll) to turn it clockwise, down or left the other way: one click every few points, as the real knob.")
         });
         let mut d = resp.drag_delta().x - resp.drag_delta().y;
         if resp.hovered() {

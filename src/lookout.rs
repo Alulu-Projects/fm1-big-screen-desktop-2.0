@@ -60,7 +60,7 @@ pub fn label() -> Option<String> {
     if FM1_HERE.load(std::sync::atomic::Ordering::Relaxed) || !synths().lock().unwrap().is_empty() || crate::mellotron::is_on() {
         return None;
     }
-    Some(format!("AIK Piano \u{00B7} {}", SHORT[TUNING.load(std::sync::atomic::Ordering::Relaxed) as usize % SHORT.len()]))
+    Some(format!("AIK Piano \u{00B7} {}", crate::i18n::tr(SHORT[TUNING.load(std::sync::atomic::Ordering::Relaxed) as usize % SHORT.len()])))
 }
 
 /// Adaptive: cents from equal temperament of a pure interval n half steps above the root (16/15, 9/8, 6/5, 5/4, 4/3,
@@ -436,7 +436,7 @@ impl Lookout {
         let fresh: Vec<String> = outs.difference(&self.outs).cloned().collect();
         for n in &fresh {
             if is_synth(n) && add_synth(n) {
-                self.show("New hardware synth found", &short(n), "Added: your keyboard plays it now (Sound menu to change)");
+                self.show(crate::i18n::tr("New hardware synth found"), &short(n), crate::i18n::tr("Added: your keyboard plays it now (Sound menu to change)"));
                 new_synth = true;
             }
         }
@@ -449,7 +449,7 @@ impl Lookout {
             let fresh_in: Vec<String> = ins.difference(&self.ins).cloned().collect();
             for n in &fresh_in {
                 if crate::keys::plugged(n) && !is_synth(n) && !crate::scope::is_fm1(n) {
-                    self.show("New MIDI keyboard found", &short(n), "It plays now");
+                    self.show(crate::i18n::tr("New MIDI keyboard found"), &short(n), crate::i18n::tr("It plays now"));
                 }
             }
         }

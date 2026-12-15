@@ -302,7 +302,7 @@ pub fn download(p: &Pack) -> Result<(), String> {
     }
     let n = install_zip(&p.id, zip, None)?;
     if n < 35 {
-        return Err(format!("the sound was incomplete ({n} of 35 strips)"));
+        return Err(crate::i18n::trf("the sound was incomplete ({} of 35 strips)", &[&n]));
     }
     Ok(())
 }
@@ -820,7 +820,7 @@ pub fn label() -> Option<String> {
     let en = e.lock().unwrap();
     let names: Vec<String> = en.sound.split(',').filter(|n| !n.is_empty()).map(|n| {
         if n == crate::rich::ID { format!("Rich {}", crate::rich::GM[crate::rich::program() as usize]) }
-        else if n == "piano" { format!("{} \u{00B7} {}", pretty(n), crate::lookout::SHORT[crate::lookout::TUNING.load(std::sync::atomic::Ordering::Relaxed) as usize % 4]) }
+        else if n == "piano" { format!("{} \u{00B7} {}", pretty(n), crate::i18n::tr(crate::lookout::SHORT[crate::lookout::TUNING.load(std::sync::atomic::Ordering::Relaxed) as usize % 4])) }
         else { pretty(n) }
     }).collect();
     Some(names.join(" + "))   // (who plays it is the spyglass's first line: lookout::keyboard_line)

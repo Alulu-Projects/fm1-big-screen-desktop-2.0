@@ -5,6 +5,21 @@
 #[path = "../src/screen.rs"]
 #[allow(dead_code)]
 mod screen;
+/// The app's words as they are (English): install.rs's messages through the app's trf().
+mod i18n {
+    pub fn trf(t: &str, args: &[&dyn std::fmt::Display]) -> String {
+        let mut out = String::new();
+        let (mut rest, mut args) = (t, args.iter());
+        while let Some(i) = rest.find("{}") {
+            out.push_str(&rest[..i]);
+            if let Some(a) = args.next() {
+                out.push_str(&a.to_string());
+            }
+            rest = &rest[i + 2..];
+        }
+        out + rest
+    }
+}
 #[path = "../src/install.rs"]
 #[allow(dead_code)]
 mod install;

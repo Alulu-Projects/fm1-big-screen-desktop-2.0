@@ -373,7 +373,7 @@ pub fn install(progress: Arc<Mutex<Progress>>) {
             serve(&mut link, &image, 0xf000_0000, Duration::from_secs(180), &progress, "Finishing the update: writing the firmware…")?;
         } else {
             if !is_open_firmware(&who) {
-                return Err(format!("this FM-1 runs {who}, not M-VAVE's Open firmware. Install that first (see Step 1)."));
+                return Err(crate::i18n::trf("this FM-1 runs {}, not M-VAVE's Open firmware. Install that first (see Step 1).", &[&who]));
             }
             let (family, state, current) = capability(link.query(49, &[], Duration::from_millis(1500)))?;
             if state != 0 {
@@ -401,7 +401,7 @@ pub fn install(progress: Arc<Mutex<Progress>>) {
             .ok_or("the FM-1 didn't come back. Turn it off and on; if it shows M-VAVE's updater, try again.")?;
         let (_, state, now) = capability(link.query(49, &[], Duration::from_millis(1500)))?;
         if now != build || state != 0 {
-            return Err(format!("the FM-1 restarted, but on another build ({}) than expected", &now[..16.min(now.len())]));
+            return Err(crate::i18n::trf("the FM-1 restarted, but on another build ({}) than expected", &[&&now[..16.min(now.len())]]));
         }
         Ok(())
     })();

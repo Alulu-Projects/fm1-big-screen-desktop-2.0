@@ -18,6 +18,7 @@ mod double;
 mod fm1base;
 mod glass;
 mod glyphs;
+mod i18n;
 mod install;
 mod keys;
 mod lookout;
@@ -48,6 +49,7 @@ use std::time::{Duration, Instant};
 use eframe::egui::{self, vec2, Align2, Color32, ColorImage, FontId, Pos2, Rect, TextureHandle, TextureOptions};
 use midir::{Ignore, MidiInput, MidiInputConnection, MidiOutput, MidiOutputConnection};
 use serde_json::{json, Value};
+use i18n::{tr, trf};
 
 use screen::{Screen, ASK_INFO, SIZE};
 
@@ -151,11 +153,11 @@ impl Look {
 
     fn name(self) -> &'static str {
         match self {
-            Look::Color => "Color",
-            Look::Bright => "Bright color",
-            Look::Yellow => "Yellow on black",
-            Look::White => "White on black",
-            Look::Inverted => "Black on white",
+            Look::Color => tr("Color"),
+            Look::Bright => tr("Bright color"),
+            Look::Yellow => tr("Yellow on black"),
+            Look::White => tr("White on black"),
+            Look::Inverted => tr("Black on white"),
         }
     }
 
@@ -407,6 +409,11 @@ fn is_fm1(name: &str) -> bool {
 fn is_bluetooth(name: &str) -> bool {
     let n = name.to_lowercase();
     n.contains("_ble") || n.contains(" ble") || n.contains("bluetooth")
+}
+
+/// A sound's note says it's downloading ("Downloading {}…", in the language in use).
+fn downloading(note: &str) -> bool {
+    note.starts_with(tr("Downloading {}…").split("{}").next().unwrap_or("Downloading"))
 }
 
 fn settings_path() -> Option<PathBuf> {
@@ -822,7 +829,7 @@ impl App {
 
     /// A red light, "Volume clamping on" (the FM-1's PLAY glows red too): `big` for the dark room of the hidden bar.
     fn clamp_light(ui: &mut egui::Ui, pct: u8, big: bool) -> egui::Response {
-        let text = format!("Volume clamping on: {pct}%");
+        let text = trf("Volume clamping on: {}%", &[&pct]);
         let font = if big { FontId::proportional(24.0) } else { egui::TextStyle::Button.resolve(ui.style()) };
         let galley = ui.painter().layout_no_wrap(text.clone(), font, Color32::WHITE);
         let d = galley.size().y.max(14.0);
@@ -832,7 +839,7 @@ impl App {
         p.circle_filled(c, d / 2.0 + 3.0, Color32::from_rgba_unmultiplied(255, 40, 40, 70)); // the glow
         p.circle_filled(c, d / 2.0, Color32::from_rgb(235, 30, 30));
         p.galley(egui::pos2(c.x + d / 2.0 + 8.0, rect.center().y - galley.size().y / 2.0), galley, Color32::WHITE);
-        resp.on_hover_text(format!("The FM-1 is never louder than MASTER at {pct}% (its PLAY button glows red while it's on). Change it with Volume clamping in the app's buttons, or on the FM-1: hold ENV + LFO 1 s and turn MASTER"))
+        resp.on_hover_text(trf("The FM-1 is never louder than MASTER at {}% (its PLAY button glows red while it's on). Change it with Volume clamping in the app's buttons, or on the FM-1: hold ENV + LFO 1 s and turn MASTER", &[&pct]))
     }
 
     /// The FM-1 screen's brightness as a wide slider with four stops (25, 50, 75, 100%), in the hidden bar's dark room
@@ -841,8 +848,8 @@ impl App {
         ui.horizontal_centered(|ui| {
             // at the right end: the app's own buttons (the bar), which the mouse no longer brings up here
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let b = egui::Button::new(egui::RichText::new("Buttons").size(22.0).color(Color32::WHITE)).fill(Color32::from_gray(60));
-                if ui.add_sized([120.0, 50.0], b).on_hover_text("The app's buttons and menus (they hide again after a few seconds)").clicked() {
+                let b = egui::Button::new(egui::RichText::new(tr("Buttons")).size(22.0).color(Color32::WHITE)).fill(Color32::from_gray(60));
+                if ui.add_sized([120.0, 50.0], b).on_hover_text(tr("The app's buttons and menus (they hide again after a few seconds)")).clicked() {
                     self.last_move = Instant::now();
                     ui.ctx().request_repaint();
                 }
@@ -860,7 +867,7 @@ impl App {
 
     fn dim_slider(&mut self, ui: &mut egui::Ui) {
         {
-            ui.label(egui::RichText::new("FM-1 screen").size(24.0).color(Color32::from_gray(200)));
+            ui.label(egui::RichText::new(tr("FM-1 screen")).size(24.0).color(Color32::from_gray(200)));
             ui.add_space(16.0);
             let w = (ui.available_width() - 30.0).clamp(160.0, 600.0);
             let st = ui.spacing_mut();
@@ -905,7 +912,7 @@ impl App {
     fn store(&self) {
         let Some(path) = settings_path() else { return };
         let _ = std::fs::create_dir_all(path.parent().unwrap());
-        let mut s = json!({ "look": self.look.key(), "screen_bright": self.screen_bright, "match_fm1": self.match_fm1, "keys": self.keys_choice, "keys_channel": self.keys_channel, "spyglass": self.glass_on, "mirror": self.mirror_on, "smooth": self.smooth_on, "spyglass_float": self.glass_float, "mellotron": self.mellotron_sound, "fm1_with_mellotron": self.fm1_with_mellotron, "sweeten": self.sweeten, "knobs": self.knobs_on, "lights": self.lights_on && !self.lights_auto, "flavor": lookout::TUNING.load(std::sync::atomic::Ordering::Relaxed), "rich_pick": *rich::PICK.lock().unwrap(), "last_firmware": self.last_firmware, "side_by_side": self.side_by_side, "fm1_port": self.port, "locked": self.locked, "voice": self.sh_speak, "speak": self.speaker.on, "double_sliders": [double::DELAY.load(std::sync::atomic::Ordering::Relaxed), double::DRIFT.load(std::sync::atomic::Ordering::Relaxed), double::LEVEL.load(std::sync::atomic::Ordering::Relaxed), double::WIDTH.load(std::sync::atomic::Ordering::Relaxed)] });
+        let mut s = json!({ "look": self.look.key(), "screen_bright": self.screen_bright, "match_fm1": self.match_fm1, "keys": self.keys_choice, "keys_channel": self.keys_channel, "spyglass": self.glass_on, "mirror": self.mirror_on, "smooth": self.smooth_on, "spyglass_float": self.glass_float, "mellotron": self.mellotron_sound, "fm1_with_mellotron": self.fm1_with_mellotron, "sweeten": self.sweeten, "knobs": self.knobs_on, "lights": self.lights_on && !self.lights_auto, "flavor": lookout::TUNING.load(std::sync::atomic::Ordering::Relaxed), "rich_pick": *rich::PICK.lock().unwrap(), "last_firmware": self.last_firmware, "side_by_side": self.side_by_side, "fm1_port": self.port, "locked": self.locked, "language": i18n::choice(), "voice": self.sh_speak, "speak": self.speaker.on, "double_sliders": [double::DELAY.load(std::sync::atomic::Ordering::Relaxed), double::DRIFT.load(std::sync::atomic::Ordering::Relaxed), double::LEVEL.load(std::sync::atomic::Ordering::Relaxed), double::WIDTH.load(std::sync::atomic::Ordering::Relaxed)] });
         #[cfg(feature = "debugger")]
         {
             s["debugger_dark"] = json!(debugui::is_dark());
@@ -1060,7 +1067,7 @@ impl App {
     fn toggle_voice(&mut self) {
         self.sh_speak = !self.sh_speak;
         self.store();
-        self.sh_toast = Some((if self.sh_speak { "Voice on" } else { "Voice off" }.into(), Instant::now()));
+        self.sh_toast = Some((if self.sh_speak { tr("Voice on") } else { tr("Voice off") }.into(), Instant::now()));
         if self.sh_speak {
             shuttle::say("Voice on");
         }
@@ -1071,10 +1078,10 @@ impl App {
     fn double_sliders(&mut self, ui: &mut egui::Ui) {
         ui.horizontal_top(|ui| {
             ui.vertical(|ui| {
-                if ui.add_sized([140.0, 32.0], egui::Button::new("Double off").wrap_mode(egui::TextWrapMode::Extend)).clicked() {
+                if ui.add_sized([140.0, 32.0], egui::Button::new(tr("Double off")).wrap_mode(egui::TextWrapMode::Extend)).clicked() {
                     self.toggle_double();
                 }
-                if ui.add_sized([140.0, 32.0], egui::Button::new("Buttons").wrap_mode(egui::TextWrapMode::Extend)).on_hover_text("The bar's buttons (Sliders there brings these back)").clicked() {
+                if ui.add_sized([140.0, 32.0], egui::Button::new(tr("Buttons")).wrap_mode(egui::TextWrapMode::Extend)).on_hover_text(tr("The bar's buttons (Sliders there brings these back)")).clicked() {
                     self.double_view = false;
                 }
             });
@@ -1090,14 +1097,14 @@ impl App {
                     changed |= r.drag_stopped() || (r.changed() && !r.dragged());
                 };
                 ui.horizontal(|ui| {
-                    slide(ui, &double::DELAY, 5.0..=50.0, 10.0, "Delay", " ms", "How late the second take is");
-                    slide(ui, &double::DRIFT, 0.0..=5.0, 10.0, "Drift", " ms", "How much its timing wanders: how far out of tune it goes");
+                    slide(ui, &double::DELAY, 5.0..=50.0, 10.0, tr("Delay"), " ms", tr("How late the second take is"));
+                    slide(ui, &double::DRIFT, 0.0..=5.0, 10.0, tr("Drift"), " ms", tr("How much its timing wanders: how far out of tune it goes"));
                 });
                 ui.horizontal(|ui| {
-                    slide(ui, &double::LEVEL, 0.0..=150.0, 1.0, "Level", "%", "How loud the second take is");
-                    slide(ui, &double::WIDTH, 0.0..=100.0, 1.0, "Width", "%", "Where it sits: 0 in the middle, 100 hard right");
+                    slide(ui, &double::LEVEL, 0.0..=150.0, 1.0, tr("Level"), "%", tr("How loud the second take is"));
+                    slide(ui, &double::WIDTH, 0.0..=100.0, 1.0, tr("Width"), "%", tr("Where it sits: 0 in the middle, 100 hard right"));
                 });
-                if ui.button("Reset").on_hover_text("The Double sliders back to where they start").clicked() {
+                if ui.button(tr("Reset")).on_hover_text(tr("The Double sliders back to where they start")).clicked() {
                     for (s, x) in [&double::DELAY, &double::DRIFT, &double::LEVEL, &double::WIDTH].iter().zip(double::DEFAULTS) {
                         s.store(x, std::sync::atomic::Ordering::Relaxed);
                     }
@@ -1159,18 +1166,18 @@ impl App {
         if self.tour.take().is_some() {
             self.voice_out = None;
             shuttle::say("Tour stopped");
-            self.sh_toast = Some(("Tour stopped".into(), Instant::now()));
+            self.sh_toast = Some((tr("Tour stopped").into(), Instant::now()));
             return;
         }
         if self.link.is_none() {
             shuttle::say("Plug in the F M 1 first");
-            self.sh_toast = Some(("Plug in the FM-1 first".into(), Instant::now()));
+            self.sh_toast = Some((tr("Plug in the FM-1 first").into(), Instant::now()));
             return;
         }
         // a Felucca-family FM-1 names its port "Felucca" whatever it runs: wait for it to say which firmware
         if self.shared.lock().unwrap().firmware.is_none() && self.tour_wanted.is_none() {
             self.tour_wanted = Some(Instant::now());
-            self.sh_toast = Some(("One moment: asking the FM-1 which firmware it runs".into(), Instant::now()));
+            self.sh_toast = Some((tr("One moment: asking the FM-1 which firmware it runs").into(), Instant::now()));
             return;
         }
         self.tour_wanted = None;
@@ -1235,7 +1242,7 @@ impl App {
         }
         let done = t.done();
         // the caption is drawn in the bottom bar's own room (the bar section below): never over the FM-1's screen
-        self.tour_caption = t.showing().map(|(i, n, text)| (format!("Learn {}  ·  step {i} of {n}", t.name), text.to_string()));
+        self.tour_caption = t.showing().map(|(i, n, text)| (trf("Learn {}  ·  step {} of {}", &[&t.name, &i, &n]), text.to_string()));
         let stop = std::mem::take(&mut self.tour_stop);
         if done || stop {
             self.tour = None;
@@ -1251,15 +1258,15 @@ impl App {
     /// Double (double.rs) on or off: the button, or the D key.
     fn toggle_double(&mut self) {
         if self.double.take().is_some() {
-            self.sh_say("Double off".into(), "Double off");
+            self.sh_say(tr("Double off").into(), "Double off");
         } else {
             match double::Double::start() {
                 Ok(d) => {
                     self.double = Some(d);
                     self.double_view = true;
-                    self.sh_say("Double on: a second take of the FM-1".into(), "Double on");
+                    self.sh_say(tr("Double on: a second take of the FM-1").into(), "Double on");
                 }
-                Err(why) => self.sh_say(why.into(), why),
+                Err(why) => self.sh_say(tr(why).into(), why),
             }
         }
     }
@@ -1307,7 +1314,7 @@ impl App {
         // as tall as the Big Screen window (its outer height, less the Macros title bar)
         let (w, h) = (300.0, main.map(|r| r.height() - 32.0).unwrap_or(560.0).max(300.0));
         let at = main.map(|r| if r.max.x + 8.0 + w <= 1920.0 { egui::pos2(r.max.x + 8.0, r.min.y) } else { egui::pos2((r.min.x - 8.0 - w).max(0.0), r.min.y) });
-        let mut builder = egui::ViewportBuilder::default().with_title("Macros").with_icon(app_icon())
+        let mut builder = egui::ViewportBuilder::default().with_title(tr("Macros")).with_icon(app_icon())
             .with_inner_size([w, h]).with_always_on_top();
         if let Some(at) = at {
             builder = builder.with_position(at);
@@ -1319,25 +1326,25 @@ impl App {
             egui::CentralPanel::default().show(ctx, |ui| {
                 ui.style_mut().text_styles.iter_mut().for_each(|(_, f)| f.size = f.size.max(17.0));
                 if self.link.is_none() {
-                    ui.label("Plug in the FM-1 first.");
+                    ui.label(tr("Plug in the FM-1 first."));
                     return;
                 }
                 let Some(f) = &family else {
-                    ui.label(format!("No macros yet for {firmware}."));
-                    ui.label("They're written for each firmware: SLOOP has them now.");
+                    ui.label(trf("No macros yet for {}.", &[&firmware]));
+                    ui.label(tr("They're written for each firmware: SLOOP has them now."));
                     return;
                 };
-                ui.label(egui::RichText::new(format!("{}: one click each", f.name)).strong());
+                ui.label(egui::RichText::new(trf("{}: one click each", &[&f.name])).strong());
                 // one status line, always the same height, so the list never jumps: Doing… (Stop) or Done
                 ui.allocate_ui_with_layout(egui::vec2(ui.available_width(), 30.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
                     if let Some(r) = &self.macro_run {
-                        ui.label(format!("Doing: {}", r.name));
-                        if ui.small_button("Stop").clicked() {
+                        ui.label(trf("Doing: {}", &[&r.name]));
+                        if ui.small_button(tr("Stop")).clicked() {
                             stop = true;
                         }
                     } else if let Some((n, at)) = self.macro_done.as_ref().filter(|(_, at)| at.elapsed() < Duration::from_secs(4)) {
                         let _ = at;
-                        ui.label(egui::RichText::new(format!("Done: {n}")).strong().color(egui::Color32::from_rgb(120, 220, 120)));
+                        ui.label(egui::RichText::new(trf("Done: {}", &[&n])).strong().color(egui::Color32::from_rgb(120, 220, 120)));
                         ctx.request_repaint_after(Duration::from_millis(250));
                     }
                 });
@@ -1345,10 +1352,10 @@ impl App {
                     ui.label(egui::RichText::new(format!("{}?", m.name)).strong());
                     ui.label(&m.about);
                     ui.horizontal(|ui| {
-                        if ui.button("Yes, do it").clicked() {
+                        if ui.button(tr("Yes, do it")).clicked() {
                             start = Some(m.clone());
                         }
-                        if ui.button("Cancel").clicked() {
+                        if ui.button(tr("Cancel")).clicked() {
                             self.macro_ask = None;
                         }
                     });
@@ -1473,7 +1480,7 @@ impl App {
             4 => {
                 let units = self.units_in_order();
                 if units.len() < 2 {
-                    self.sh_say("Only one FM-1".into(), "Only one F M 1");
+                    self.sh_say(tr("Only one FM-1").into(), "Only one F M 1");
                     return;
                 }
                 let at = units.iter().position(|u| u.1).unwrap_or(0);
@@ -1485,12 +1492,12 @@ impl App {
             }
             5 => {
                 if self.others.is_empty() {
-                    self.sh_say("Only one FM-1".into(), "Only one F M 1: the lock is for several");
+                    self.sh_say(tr("Only one FM-1").into(), "Only one F M 1: the lock is for several");
                     return;
                 }
                 self.locked = !self.locked;
                 self.store();
-                let (shown, said) = if self.locked { ("LOCKED: knobs move every FM-1", "Locked. Knobs move every F M 1.") } else { ("Unlocked: only the picked FM-1", "Unlocked. Only this F M 1.") };
+                let (shown, said) = if self.locked { (tr("LOCKED: knobs move every FM-1"), "Locked. Knobs move every F M 1.") } else { (tr("Unlocked: only the picked FM-1"), "Unlocked. Only this F M 1.") };
                 self.sh_say(shown.into(), said);
             }
             _ => {}
@@ -1506,13 +1513,13 @@ impl App {
             2 => self.toggle_voice(),
             4 => {
                 if self.others.is_empty() {
-                    self.sh_say("Only one FM-1".into(), "Only one F M 1");
+                    self.sh_say(tr("Only one FM-1").into(), "Only one F M 1");
                     return;
                 }
                 self.side_by_side = !self.side_by_side;
                 self.store();
                 let t = if self.side_by_side { "Side by side" } else { "One at a time" };
-                self.sh_say(t.into(), t);
+                self.sh_say(tr(t).into(), t);
             }
             _ => {}
         }
@@ -1786,7 +1793,7 @@ impl App {
         std::thread::spawn(move || {
             let added = mellotron::import_downloads();
             if !added.is_empty() {
-                *note.lock().unwrap() = Some(format!("Found in your Downloads and added: {}. They're in the Sound menu.", added.join(", ")));
+                *note.lock().unwrap() = Some(trf("Found in your Downloads and added: {}. They're in the Sound menu.", &[&added.join(", ")]));
             }
             *list.lock().unwrap() = Some(mellotron::list());
             ctx.request_repaint();
@@ -1798,7 +1805,7 @@ impl App {
         if let Some(added) = found {
             if !added.is_empty() {
                 self.open_sounds(ctx);
-                *self.sounds_note.lock().unwrap() = Some(format!("Found in your Downloads and added: {}. They're in the Sound menu.", added.join(", ")));
+                *self.sounds_note.lock().unwrap() = Some(trf("Found in your Downloads and added: {}. They're in the Sound menu.", &[&added.join(", ")]));
             } else {
                 *self.sounds_found.lock().unwrap() = None;
             }
@@ -1816,47 +1823,47 @@ impl App {
         let mut remove: Option<String> = None;
         // always inside the app's window, its ✕ in sight: a long list scrolls inside it
         let room = ctx.screen_rect().shrink(20.0);
-        egui::Window::new("Get sounds").open(&mut open).collapsible(false).resizable(false).constrain(true)
+        egui::Window::new(tr("Get sounds")).id(egui::Id::new("Get sounds")).open(&mut open).collapsible(false).resizable(false).constrain(true)
             .max_width(room.width().min(860.0)).max_height(room.height() - 40.0).vscroll(true)
             .anchor(egui::Align2::CENTER_TOP, vec2(0.0, 20.0)).show(ctx, |ui| {
                 ui.style_mut().override_text_style = Some(egui::TextStyle::Heading);
-                ui.label("Download the sounds you want, then pick them in the Sound menu: click one or several to light them and play them together. The lights in the bar show what you hear.");
+                ui.label(tr("Download the sounds you want, then pick them in the Sound menu: click one or several to light them and play them together. The lights in the bar show what you hear."));
                 ui.separator();
                 match &list {
                     None => {
-                        ui.label("Getting the list of sounds…");
+                        ui.label(tr("Getting the list of sounds…"));
                     }
                     Some(Err(e)) => {
-                        ui.label(format!("The list of sounds can't be reached now ({e}). Check the internet connection and try again."));
+                        ui.label(trf("The list of sounds can't be reached now ({}). Check the internet connection and try again.", &[&i18n::tr_any(e)]));
                         let have = mellotron::installed();
                         if !have.is_empty() {
-                            ui.label(format!("On this computer: {}.", have.join(", ")));
+                            ui.label(trf("On this computer: {}.", &[&have.join(", ")]));
                         }
                     }
                     Some(Ok(packs)) => {
                         let missing: Vec<mellotron::Pack> = packs.iter().filter(|p| !mellotron::bundled(&p.id) && !mellotron::downloaded(&p.id)).cloned().collect();
-                        let busy = note.as_deref().is_some_and(|n| n.starts_with("Downloading"));
+                        let busy = note.as_deref().is_some_and(|n| downloading(n));
                         if (!missing.is_empty() || !rich::downloaded()) && !busy {
                             let mb = missing.iter().map(|p| p.bytes).sum::<u64>() as f64 / 1048576.0 + if rich::downloaded() { 0.0 } else { rich::SIZE_MB as f64 };
-                            if ui.button(format!("Get all ({mb:.0} MB)")).on_hover_text("Every sound you don't have yet, one after another").clicked() {
+                            if ui.button(trf("Get all ({} MB)", &[&format!("{mb:.0}")])).on_hover_text(tr("Every sound you don't have yet, one after another")).clicked() {
                                 let (note, ready, ctx) = (self.sounds_note.clone(), self.sounds_ready.clone(), ctx.clone());
                                 std::thread::spawn(move || {
                                     let mut got = Vec::new();
                                     for p in &missing {
-                                        *note.lock().unwrap() = Some(format!("Downloading {}…", p.name));
+                                        *note.lock().unwrap() = Some(trf("Downloading {}…", &[&p.name]));
                                         ctx.request_repaint();
                                         if mellotron::download(p).is_ok() {
                                             got.push(p.name.clone());
                                         }
                                     }
                                     if !rich::downloaded() {
-                                        *note.lock().unwrap() = Some("Downloading Rich (GeneralUser GS)…".into());
+                                        *note.lock().unwrap() = Some(trf("Downloading {}…", &[&"Rich (GeneralUser GS)"]));
                                         ctx.request_repaint();
                                         if rich::download().is_ok() {
                                             got.push("Rich".into());
                                         }
                                     }
-                                    *note.lock().unwrap() = Some(if got.is_empty() { "Nothing could be downloaded now. Try again later.".into() } else { format!("Ready: {}. They're in the Sound menu.", got.join(", ")) });
+                                    *note.lock().unwrap() = Some(if got.is_empty() { tr("Nothing could be downloaded now. Try again later.").into() } else { trf("Ready: {}. They're in the Sound menu.", &[&got.join(", ")]) });
                                     if let Some(p) = missing.first() {
                                         *ready.lock().unwrap() = Some(p.id.clone());
                                     }
@@ -1868,23 +1875,23 @@ impl App {
                             for p in packs {
                                 ui.label(&p.name);
                                 if mellotron::bundled(&p.id) {
-                                    ui.label("built in");
+                                    ui.label(tr("built in"));
                                 } else if mellotron::downloaded(&p.id) {
-                                    if ui.button("Remove").clicked() {
+                                    if ui.button(tr("Remove")).clicked() {
                                         remove = Some(p.id.clone());
                                     }
-                                } else if note.as_deref().is_some_and(|n| n.starts_with("Downloading")) {
+                                } else if note.as_deref().is_some_and(|n| downloading(n)) {
                                     ui.label(format!("{:.1} MB", p.bytes as f64 / 1048576.0));
-                                } else if ui.button(format!("Download ({:.1} MB)", p.bytes as f64 / 1048576.0)).clicked() {
+                                } else if ui.button(trf("Download ({} MB)", &[&format!("{:.1}", p.bytes as f64 / 1048576.0)])).clicked() {
                                     let (p, note, ready, ctx) = (p.clone(), self.sounds_note.clone(), self.sounds_ready.clone(), ctx.clone());
-                                    *note.lock().unwrap() = Some(format!("Downloading {}…", p.name));
+                                    *note.lock().unwrap() = Some(trf("Downloading {}…", &[&p.name]));
                                     std::thread::spawn(move || {
                                         match mellotron::download(&p) {
                                             Ok(()) => {
-                                                *note.lock().unwrap() = Some(format!("{} is ready: the Mellotron button steps through it.", p.name));
+                                                *note.lock().unwrap() = Some(trf("{} is ready: the Mellotron button steps through it.", &[&p.name]));
                                                 *ready.lock().unwrap() = Some(p.id.clone());
                                             }
-                                            Err(e) => *note.lock().unwrap() = Some(format!("{} couldn't be downloaded ({e}). Try again later.", p.name)),
+                                            Err(e) => *note.lock().unwrap() = Some(trf("{} couldn't be downloaded ({}). Try again later.", &[&p.name, &i18n::tr_any(&e)])),
                                         }
                                         ctx.request_repaint();
                                     });
@@ -1897,24 +1904,24 @@ impl App {
                 // Rich: GeneralUser GS, the closest instrument to the FM-1's sound (rich.rs)
                 ui.separator();
                 ui.label(egui::RichText::new("Rich").strong());
-                ui.label("A rich version of the FM-1's sound, out of this computer: the closest of 128 instruments to the sound the FM-1 plays (its flute, organ, strings, bells…), from GeneralUser GS by S. Christian Collins (free).");
+                ui.label(tr("A rich version of the FM-1's sound, out of this computer: the closest of 128 instruments to the sound the FM-1 plays (its flute, organ, strings, bells…), from GeneralUser GS by S. Christian Collins (free)."));
                 ui.horizontal(|ui| {
                     if rich::downloaded() {
-                        if ui.button("Remove Rich").clicked() {
+                        if ui.button(tr("Remove Rich")).clicked() {
                             remove = Some(rich::ID.to_string());
                         }
-                    } else if note.as_deref().is_some_and(|n| n.starts_with("Downloading")) {
+                    } else if note.as_deref().is_some_and(|n| downloading(n)) {
                         ui.label(format!("{} MB", rich::SIZE_MB));
-                    } else if ui.button(format!("Download Rich ({} MB)", rich::SIZE_MB)).clicked() {
+                    } else if ui.button(trf("Download Rich ({} MB)", &[&rich::SIZE_MB])).clicked() {
                         let (note, ready, ctx) = (self.sounds_note.clone(), self.sounds_ready.clone(), ctx.clone());
-                        *note.lock().unwrap() = Some("Downloading Rich (GeneralUser GS)…".into());
+                        *note.lock().unwrap() = Some(trf("Downloading {}…", &[&"Rich (GeneralUser GS)"]));
                         std::thread::spawn(move || {
                             match rich::download() {
                                 Ok(()) => {
-                                    *note.lock().unwrap() = Some("Rich is ready: the Mellotron button steps through it.".into());
+                                    *note.lock().unwrap() = Some(tr("Rich is ready: the Mellotron button steps through it.").into());
                                     *ready.lock().unwrap() = Some(rich::ID.to_string());
                                 }
-                                Err(e) => *note.lock().unwrap() = Some(format!("Rich couldn't be downloaded ({e}). Try again later.")),
+                                Err(e) => *note.lock().unwrap() = Some(trf("{} couldn't be downloaded ({}). Try again later.", &[&"Rich", &i18n::tr_any(&e)])),
                             }
                             ctx.request_repaint();
                         });
@@ -1922,11 +1929,11 @@ impl App {
                 });
                 if rich::downloaded() {
                     let pick = *rich::PICK.lock().unwrap();
-                    let auto = format!("Auto: {}", rich::GM[rich::program_for(&rich::FM1_SOUND.lock().unwrap()) as usize]);
+                    let auto = trf("Auto: {}", &[&rich::GM[rich::program_for(&rich::FM1_SOUND.lock().unwrap()) as usize]]);
                     let shown = pick.map_or(auto.clone(), |p| rich::GM[p as usize].to_string());
                     let mut new_pick = pick;
-                    egui::ComboBox::from_label("Instrument").selected_text(shown).height(400.0).show_ui(ui, |ui| {
-                        ui.selectable_value(&mut new_pick, None, format!("{auto} (follows the FM-1's sound)"));
+                    egui::ComboBox::from_label(tr("Instrument")).selected_text(shown).height(400.0).show_ui(ui, |ui| {
+                        ui.selectable_value(&mut new_pick, None, trf("{} (follows the FM-1's sound)", &[&auto]));
                         for (i, n) in rich::GM.iter().enumerate() {
                             ui.selectable_value(&mut new_pick, Some(i as u8), *n);
                         }
@@ -1938,14 +1945,14 @@ impl App {
                 }
                 // BIG SCREEN BIRDS OF THE WORLD (birds.rs): the real recordings, photos and names
                 ui.separator();
-                ui.label(egui::RichText::new("Birds of the World").strong());
-                ui.label("For the BIG SCREEN BIRDS OF THE WORLD firmware: each bird's real recording (SEL on the FM-1 plays it here, so you hear the difference), and its photo and names in the spyglass. From Wikimedia Commons; who made each one is in CREDITS.md.");
+                ui.label(egui::RichText::new(tr("Birds of the World")).strong());
+                ui.label(tr("For the BIG SCREEN BIRDS OF THE WORLD firmware: each bird's real recording (SEL on the FM-1 plays it here, so you hear the difference), and its photo and names in the spyglass. From Wikimedia Commons; who made each one is in CREDITS.md."));
                 ui.horizontal(|ui| {
                     if birds::pack_installed() {
-                        if ui.button("Remove the bird pack").clicked() {
+                        if ui.button(tr("Remove the bird pack")).clicked() {
                             birds::remove_pack();
                         }
-                    } else if ui.button("Download the bird pack (about 7 MB)").clicked() {
+                    } else if ui.button(tr("Download the bird pack (about 7 MB)")).clicked() {
                         birds::get_pack(ctx.clone());
                     }
                     let st = birds::status().lock().unwrap().clone();
@@ -1968,7 +1975,7 @@ impl App {
             self.sounds_open = false;
             *self.sounds_note.lock().unwrap() = None;
         }
-        if self.sounds_note.lock().unwrap().as_deref().is_some_and(|n| n.starts_with("Downloading")) {
+        if self.sounds_note.lock().unwrap().as_deref().is_some_and(|n| downloading(n)) {
             ctx.request_repaint_after(Duration::from_millis(200));
         }
     }
@@ -2034,20 +2041,20 @@ impl App {
         // firmware, made Big Screen with Big Knobs and Key Lights)
         let make_big = |ui: &mut egui::Ui| {
             ui.add_space(6.0);
-            ui.label(egui::RichText::new("You need to install a Big Screen firmware of your choice.").size(30.0).strong().color(Color32::from_rgb(255, 210, 31)));
-            let b = egui::Button::new(egui::RichText::new("Choose one at aikellogg.com  ›").size(30.0).strong().color(Color32::BLACK))
+            ui.label(egui::RichText::new(tr("You need to install a Big Screen firmware of your choice.")).size(30.0).strong().color(Color32::from_rgb(255, 210, 31)));
+            let b = egui::Button::new(egui::RichText::new(tr("Choose one at aikellogg.com  ›")).size(30.0).strong().color(Color32::BLACK))
                 .fill(Color32::from_rgb(255, 210, 31)).min_size(vec2(460.0, 64.0));
-            if ui.add(b).on_hover_text("aikellogg.com › Make a Big Screen: pick any FM-1 firmware from The Firmware Hub and download it with Big Screen, Big Knobs and Key Lights").clicked() {
+            if ui.add(b).on_hover_text(tr("aikellogg.com › Make a Big Screen: pick any FM-1 firmware from The Firmware Hub and download it with Big Screen, Big Knobs and Key Lights")).clicked() {
                 open_url(MAKE_BIG_SCREEN);
             }
             ui.add_space(10.0);
         };
         let step1 = |ui: &mut egui::Ui| {
-            body(ui, "Step 1 · On M-VAVE's FM1 Workbench page (in Chrome or Edge), put M-VAVE's free Official Open firmware on it: Device update › Recovery & force update › tick \"Force flash\" › Connect device › tick \"I have backed up…\" › Force flash. It replaces the FM-1's sounds with M-VAVE's: if you made your own, save them first on the page's Projects & sounds tab.");
-            if ui.button("Open M-VAVE's page").clicked() {
+            body(ui, tr("Step 1 · On M-VAVE's FM1 Workbench page (in Chrome or Edge), put M-VAVE's free Official Open firmware on it: Device update › Recovery & force update › tick \"Force flash\" › Connect device › tick \"I have backed up…\" › Force flash. It replaces the FM-1's sounds with M-VAVE's: if you made your own, save them first on the page's Projects & sounds tab."));
+            if ui.button(tr("Open M-VAVE's page")).clicked() {
                 open_url(WORKBENCH);
             }
-            body(ui, "Step 2 · Come back to this window: it will offer to install Big Screen.");
+            body(ui, tr("Step 2 · Come back to this window: it will offer to install Big Screen."));
         };
         egui::ScrollArea::vertical().show(ui, |ui| {
             ui.set_max_width(820.0);
@@ -2055,131 +2062,131 @@ impl App {
             if let Some(progress) = self.install.clone() {
                 let p = progress.lock().unwrap().clone();
                 if let Some(e) = p.error {
-                    heading(ui, "The install stopped");
-                    body(ui, &format!("{}{}.", e[..1].to_uppercase(), &e[1..]));
-                    body(ui, "Leave the FM-1 plugged in and on, close other apps that use it, and click Try again: it carries on where it stopped. If the FM-1 is plugged in through a hub, plug it straight into the computer. M-VAVE's page (or M-Upgrade) can also always install firmware on it.");
+                    heading(ui, tr("The install stopped"));
+                    body(ui, &{ let e = i18n::tr_any(&e); let mut c = e.chars(); c.next().map_or(String::new(), |f| format!("{}{}.", f.to_uppercase(), c.as_str())) });
+                    body(ui, tr("Leave the FM-1 plugged in and on, close other apps that use it, and click Try again: it carries on where it stopped. If the FM-1 is plugged in through a hub, plug it straight into the computer. M-VAVE's page (or M-Upgrade) can also always install firmware on it."));
                     ui.horizontal(|ui| {
-                        if ui.button("Try again").clicked() {
+                        if ui.button(tr("Try again")).clicked() {
                             self.start_install();
                         }
-                        if ui.button("Close").clicked() {
+                        if ui.button(tr("Close")).clicked() {
                             self.install = None;
                         }
                     });
                     return;
                 }
                 if !p.done {
-                    heading(ui, "Installing Big Screen…");
-                    body(ui, &p.step);
+                    heading(ui, tr("Installing Big Screen…"));
+                    body(ui, &i18n::tr_any(&p.step));
                     ui.add(egui::ProgressBar::new(p.percent as f32 / 100.0).show_percentage().desired_height(36.0));
-                    body(ui, "Keep the FM-1 plugged in and on. It restarts by itself at the end (about 2 minutes in all).");
+                    body(ui, tr("Keep the FM-1 plugged in and on. It restarts by itself at the end (about 2 minutes in all)."));
                     return;
                 }
-                heading(ui, "Big Screen is installed");
-                body(ui, "The FM-1 is coming back; its screen will appear here.");
+                heading(ui, tr("Big Screen is installed"));
+                body(ui, tr("The FM-1 is coming back; its screen will appear here."));
                 return;
             }
             match need {
                 Need::Plug => {
-                    if ui.button(egui::RichText::new("‹ Back to the AIK Piano").size(22.0)).clicked() {
+                    if ui.button(egui::RichText::new(tr("‹ Back to the AIK Piano")).size(22.0)).clicked() {
                         self.plug_help = false;
                     }
                     ui.horizontal_wrapped(|ui| {
-                        heading(ui, "No FM-1 yet");
+                        heading(ui, tr("No FM-1 yet"));
                         ui.add_space(24.0);
-                        let b = egui::Button::new(egui::RichText::new("Get a Big Screen firmware at aikellogg.com  ›").size(26.0).strong().color(Color32::BLACK))
+                        let b = egui::Button::new(egui::RichText::new(tr("Get a Big Screen firmware at aikellogg.com  ›")).size(26.0).strong().color(Color32::BLACK))
                             .fill(Color32::from_rgb(255, 210, 31)).min_size(vec2(520.0, 60.0));
                         if ui.add(b).clicked() {
                             open_url(MAKE_BIG_SCREEN);
                         }
                     });
-                    body(ui, "Plug it into this computer with its USB cable and turn it on.");
+                    body(ui, tr("Plug it into this computer with its USB cable and turn it on."));
                     #[cfg(target_os = "macos")]
                     {
-                        body(ui, "Or over Bluetooth: turn on the FM-1's Bluetooth (hold HOME and press GLO: K1 BLUETOOTH ON, K3 BLE ROLE DEVICE). Then in Audio MIDI Setup, Window › Show MIDI Studio, click the Bluetooth button and Connect next to FM1 Community_BLE. It appears here by itself.");
-                        if ui.button("Open Audio MIDI Setup").clicked() {
+                        body(ui, tr("Or over Bluetooth: turn on the FM-1's Bluetooth (hold HOME and press GLO: K1 BLUETOOTH ON, K3 BLE ROLE DEVICE). Then in Audio MIDI Setup, Window › Show MIDI Studio, click the Bluetooth button and Connect next to FM1 Community_BLE. It appears here by itself."));
+                        if ui.button(tr("Open Audio MIDI Setup")).clicked() {
                             let _ = std::process::Command::new("open").args(["-a", "Audio MIDI Setup"]).spawn();
                         }
                     }
                 }
-                Need::Connecting => heading(ui, "Connecting to the FM-1…"),
+                Need::Connecting => heading(ui, tr("Connecting to the FM-1…")),
                 Need::Original => {
-                    heading(ui, "This FM-1 has M-VAVE's original firmware");
+                    heading(ui, tr("This FM-1 has M-VAVE's original firmware"));
                     make_big(ui);
-                    body(ui, "To show its screen here it needs the FM-1 Big Screen firmware: M-VAVE's free Official Open firmware plus one small addition that sends the screen to this app. Two steps, and you can go back to the original whenever you like.");
+                    body(ui, tr("To show its screen here it needs the FM-1 Big Screen firmware: M-VAVE's free Official Open firmware plus one small addition that sends the screen to this app. Two steps, and you can go back to the original whenever you like."));
                     step1(ui);
                 }
                 Need::Open => {
-                    heading(ui, "This FM-1 runs M-VAVE's Open firmware");
+                    heading(ui, tr("This FM-1 runs M-VAVE's Open firmware"));
                     make_big(ui);
-                    body(ui, "Install the Big Screen version of it: the same firmware, plus sending its screen to this app. It takes about 2 minutes.");
+                    body(ui, tr("Install the Big Screen version of it: the same firmware, plus sending its screen to this app. It takes about 2 minutes."));
                     if self.confirming {
-                        body(ui, "Ready? Keep the FM-1 plugged in and on until it's done, and close other apps that use it (on Windows only one app can use it at a time). If you made your own sounds or projects, saving them first on M-VAVE's page is always a good idea.");
+                        body(ui, tr("Ready? Keep the FM-1 plugged in and on until it's done, and close other apps that use it (on Windows only one app can use it at a time). If you made your own sounds or projects, saving them first on M-VAVE's page is always a good idea."));
                         ui.horizontal(|ui| {
-                            if ui.button("Install now").clicked() {
+                            if ui.button(tr("Install now")).clicked() {
                                 self.confirming = false;
                                 self.start_install();
                             }
-                            if ui.button("Cancel").clicked() {
+                            if ui.button(tr("Cancel")).clicked() {
                                 self.confirming = false;
                             }
                         });
-                    } else if ui.button("Install Big Screen…").clicked() {
+                    } else if ui.button(tr("Install Big Screen…")).clicked() {
                         self.confirming = true;
                     }
                 }
                 Need::Updater => {
-                    heading(ui, "The FM-1 is waiting in its updater");
-                    body(ui, "An update stopped partway, so the FM-1 is waiting for the rest of its firmware. Nothing is broken. Keep it plugged in and on, close other apps that use it, and finish installing Big Screen here (about 2 minutes). M-VAVE's page can also finish it.");
-                    if ui.button("Finish installing Big Screen").clicked() {
+                    heading(ui, tr("The FM-1 is waiting in its updater"));
+                    body(ui, tr("An update stopped partway, so the FM-1 is waiting for the rest of its firmware. Nothing is broken. Keep it plugged in and on, close other apps that use it, and finish installing Big Screen here (about 2 minutes). M-VAVE's page can also finish it."));
+                    if ui.button(tr("Finish installing Big Screen")).clicked() {
                         self.start_install();
                     }
                 }
                 Need::Community(c) => {
-                    heading(ui, &format!("This FM-1 runs {}", c.name));
+                    heading(ui, &trf("This FM-1 runs {}", &[&c.name]));
                     make_big(ui);
-                    body(ui, &format!("It's fine to keep using it. But the regular {} doesn't send its screen, so it can't show here: FM-1 Big Screen needs the Big Screen version of the firmware on the FM-1.", c.name));
+                    body(ui, &trf("It's fine to keep using it. But the regular {} doesn't send its screen, so it can't show here: FM-1 Big Screen needs the Big Screen version of the firmware on the FM-1.", &[&c.name]));
                     if c.released {
-                        body(ui, &format!("Install {}: the same {}, plus sending its screen to this app. Its page has the download and how to install it. Then plug the FM-1 in again and open this app.", c.build, c.name));
-                        if ui.button(format!("Open the {} + Big Screen page", c.name)).clicked() {
+                        body(ui, &trf("Install {}: the same {}, plus sending its screen to this app. Its page has the download and how to install it. Then plug the FM-1 in again and open this app.", &[&c.build, &c.name]));
+                        if ui.button(trf("Open the {} + Big Screen page", &[&c.name])).clicked() {
                             open_url(c.url);
                         }
                     } else if c.name == "LOOM-8" {
-                        body(ui, "LOOM-8 shows its own screen big on its Mirror page (Chrome or Edge, over USB).");
-                        if ui.button("Open LOOM-8's Mirror page").clicked() {
+                        body(ui, tr("LOOM-8 shows its own screen big on its Mirror page (Chrome or Edge, over USB)."));
+                        if ui.button(tr("Open LOOM-8's Mirror page")).clicked() {
                             open_url(c.url);
                         }
                     } else {
-                        body(ui, &format!("A Big Screen version of {} is made and offered to its author, but there's no download yet. Its page says where it stands.", c.name));
-                        if ui.button(format!("About {} + Big Screen", c.name)).clicked() {
+                        body(ui, &trf("A Big Screen version of {} is made and offered to its author, but there's no download yet. Its page says where it stands.", &[&c.name]));
+                        if ui.button(trf("About {} + Big Screen", &[&c.name])).clicked() {
                             open_url(c.url);
                         }
                     }
-                    body(ui, "The spyglass (notes, chords, the staff) works with any firmware, Big Screen or not: turn it on with Spyglass, and play through Keys.");
+                    body(ui, tr("The spyglass (notes, chords, the staff) works with any firmware, Big Screen or not: turn it on with Spyglass, and play through Keys."));
                 }
                 Need::Other(id) => {
-                    heading(ui, "This FM-1 runs another firmware");
+                    heading(ui, tr("This FM-1 runs another firmware"));
                     make_big(ui);
-                    body(ui, &format!("It says it is \"{id}\". It's fine to keep using it, and nothing needs changing. This firmware doesn't send its screen, so it can't show here."));
-                    body(ui, "Only if you want to see the screen here: Big Screen replaces this firmware, and it installs over M-VAVE's Official Open firmware, so that comes first.");
+                    body(ui, &trf("It says it is \"{}\". It's fine to keep using it, and nothing needs changing. This firmware doesn't send its screen, so it can't show here.", &[&id]));
+                    body(ui, tr("Only if you want to see the screen here: Big Screen replaces this firmware, and it installs over M-VAVE's Official Open firmware, so that comes first."));
                     step1(ui);
                 }
                 Need::Bluetooth => {
-                    heading(ui, "No screen over Bluetooth yet");
-                    body(ui, "This FM-1 sends its screen over USB only. The newer Big Screen firmware in this app sends it over Bluetooth too: plug the FM-1 in with its USB cable once, and this app offers to update it (about 2 minutes). Installing over Bluetooth isn't possible.");
+                    heading(ui, tr("No screen over Bluetooth yet"));
+                    body(ui, tr("This FM-1 sends its screen over USB only. The newer Big Screen firmware in this app sends it over Bluetooth too: plug the FM-1 in with its USB cable once, and this app offers to update it (about 2 minutes). Installing over Bluetooth isn't possible."));
                 }
                 Need::Unknown(name) => {
-                    heading(ui, "No screen from the FM-1 yet");
+                    heading(ui, tr("No screen from the FM-1 yet"));
                     make_big(ui);
-                    body(ui, &format!("Connected to \"{name}\", but it isn't sending its screen and didn't say which firmware it runs. If you're using a community firmware, it's fine to keep it, and nothing needs changing: it just can't show here."));
-                    body(ui, "Only if you want to see the screen here, or if this FM-1 has M-VAVE's original firmware:");
+                    body(ui, &trf("Connected to \"{}\", but it isn't sending its screen and didn't say which firmware it runs. If you're using a community firmware, it's fine to keep it, and nothing needs changing: it just can't show here.", &[&name]));
+                    body(ui, tr("Only if you want to see the screen here, or if this FM-1 has M-VAVE's original firmware:"));
                     step1(ui);
                 }
             }
             ui.add_space(24.0);
             ui.label(
                 egui::RichText::new(
-                    "Going back is easy: on M-VAVE's page, Device update › Start update puts back M-VAVE's own Official Open firmware, and Recovery & force update › Restore original V15 the firmware it came with.",
+                    tr("Going back is easy: on M-VAVE's page, Device update › Start update puts back M-VAVE's own Official Open firmware, and Recovery & force update › Restore original V15 the firmware it came with."),
                 )
                 .size(20.0)
                 .color(Color32::GRAY),
@@ -2272,7 +2279,7 @@ impl App {
                     .fill(if *selected { Color32::from_rgb(255, 210, 31) } else { Color32::from_gray(55) });
                 Self::fit(ui, Self::width_for(ui, &[name.as_str()]) + 8.0);
                 if ui.add_sized([Self::width_for(ui, &[name.as_str()]) + 8.0, h], tab)
-                    .on_hover_text(if *selected { "This FM-1: the buttons, Big Knobs, Key Lights and the keyboard work with it" } else { "Click to work with this FM-1" })
+                    .on_hover_text(if *selected { tr("This FM-1: the buttons, Big Knobs, Key Lights and the keyboard work with it") } else { tr("Click to work with this FM-1") })
                     .clicked() {
                     pick = *other;
                 }
@@ -2280,20 +2287,20 @@ impl App {
             if let Some(i) = pick {
                 self.select(i);
             }
-            if ui.add_sized([Self::width_for(ui, &["Side by side"]), h], egui::SelectableLabel::new(self.side_by_side, "Side by side"))
-                .on_hover_text("Every FM-1's screen at once (click one to work with it). Off: the one picked, big")
+            if ui.add_sized([Self::width_for(ui, &[tr("Side by side")]), h], egui::SelectableLabel::new(self.side_by_side, tr("Side by side")))
+                .on_hover_text(tr("Every FM-1's screen at once (click one to work with it). Off: the one picked, big"))
                 .clicked() {
                 self.side_by_side = !self.side_by_side;
                 self.repaint_all();
                 self.store();
             }
-            let lock = if self.locked { "LOCKED: knobs move all" } else { "Unlocked: one FM-1" };
-            let lw = Self::width_for(ui, &["LOCKED: knobs move all", "Unlocked: one FM-1"]);
+            let lock = if self.locked { tr("LOCKED: knobs move all") } else { tr("Unlocked: one FM-1") };
+            let lw = Self::width_for(ui, &[tr("LOCKED: knobs move all"), tr("Unlocked: one FM-1")]);
             let b = egui::Button::new(egui::RichText::new(lock).strong().color(if self.locked { Color32::BLACK } else { Color32::WHITE }))
                 .fill(if self.locked { Color32::from_rgb(255, 150, 40) } else { Color32::from_gray(55) });
             Self::fit(ui, lw);
             if ui.add_sized([lw, h], b)
-                .on_hover_text(if self.locked { "Locked: Big Knobs and the Key Lights strip work every FM-1 at once. Click to unlock" } else { "Unlocked: Big Knobs and the Key Lights strip work only the FM-1 picked. Click to lock them all together" })
+                .on_hover_text(if self.locked { tr("Locked: Big Knobs and the Key Lights strip work every FM-1 at once. Click to unlock") } else { tr("Unlocked: Big Knobs and the Key Lights strip work only the FM-1 picked. Click to lock them all together") })
                 .clicked() {
                 self.locked = !self.locked;
                 self.store();
@@ -2303,51 +2310,51 @@ impl App {
         }
         ui.horizontal_wrapped(|ui| {
             let shown = match &self.keys {
-                Some(k) => format!("Keys: {}", k.name),
-                None if self.keys_choice == "-" => "Keys: none".into(),
-                None => "Keys…".into(),
+                Some(k) => trf("Keys: {}", &[&k.name]),
+                None if self.keys_choice == "-" => tr("Keys: none").into(),
+                None => tr("Keys…").into(),
             };
             let (choice, channel) = (self.keys_choice.clone(), self.keys_channel);
             egui::ComboBox::from_id_salt("keys").selected_text(shown).width(200.0).show_ui(ui, |ui| {
-                ui.selectable_value(&mut self.keys_choice, String::new(), "Any keyboard plugged in");
+                ui.selectable_value(&mut self.keys_choice, String::new(), tr("Any keyboard plugged in"));
                 for name in keys::sources() {
                     ui.selectable_value(&mut self.keys_choice, name.clone(), name);
                 }
-                ui.selectable_value(&mut self.keys_choice, "-".to_string(), "None");
+                ui.selectable_value(&mut self.keys_choice, "-".to_string(), tr("None"));
                 ui.separator();
-                ui.label("Send on");
-                ui.selectable_value(&mut self.keys_channel, 1, "Channel 1 (the FM-1's own: the usual one)");
+                ui.label(tr("Send on"));
+                ui.selectable_value(&mut self.keys_channel, 1, tr("Channel 1 (the FM-1's own: the usual one)"));
                 for c in 2..=16u8 {
-                    ui.selectable_value(&mut self.keys_channel, c, format!("Channel {c}"));
+                    ui.selectable_value(&mut self.keys_channel, c, trf("Channel {}", &[&c]));
                 }
-                ui.selectable_value(&mut self.keys_channel, 0, "As they come (each note on its own channel)");
+                ui.selectable_value(&mut self.keys_channel, 0, tr("As they come (each note on its own channel)"));
             });
             if self.keys_choice != choice || self.keys_channel != channel {
                 self.keys_changed = true;
                 self.looked = None; // connect it now
                 self.store();
             }
-            let w = Self::width_for(ui, &["Hide mirror", "Show mirror"]);
+            let w = Self::width_for(ui, &[tr("Hide mirror"), tr("Show mirror")]);
             Self::fit(ui, w);
-            if ui.add_sized([w, h], egui::Button::new(if self.mirror_on { "Hide mirror" } else { "Show mirror" })).clicked() {
+            if ui.add_sized([w, h], egui::Button::new(if self.mirror_on { tr("Hide mirror") } else { tr("Show mirror") })).clicked() {
                 self.mirror_on = !self.mirror_on;
                 self.store();
             }
-            let w = Self::width_for(ui, &["Smooth: on", "Smooth: off"]);
+            let w = Self::width_for(ui, &[tr("Smooth: on"), tr("Smooth: off")]);
             Self::fit(ui, w);
-            if ui.add_sized([w, h], egui::SelectableLabel::new(self.smooth_on, if self.smooth_on { "Smooth: on" } else { "Smooth: off" })).clicked() {
+            if ui.add_sized([w, h], egui::SelectableLabel::new(self.smooth_on, if self.smooth_on { tr("Smooth: on") } else { tr("Smooth: off") })).clicked() {
                 self.toggle_smooth();
             }
             // only while a ShuttleXpress is plugged in: it's the Shuttle's voice
-            if self.sh_was && ui.add_sized([Self::width_for(ui, &["Voice"]), h], egui::SelectableLabel::new(self.sh_speak, "Voice"))
-                .on_hover_text("Says what the Shuttle does out loud (off at first)")
+            if self.sh_was && ui.add_sized([Self::width_for(ui, &[tr("Voice")]), h], egui::SelectableLabel::new(self.sh_speak, tr("Voice")))
+                .on_hover_text(tr("Says what the Shuttle does out loud (off at first)"))
                 .clicked()
             {
                 self.toggle_voice();
             }
             #[cfg(feature = "debugger")]
-            if ui.add_sized([Self::width_for(ui, &["Debug"]), h], egui::SelectableLabel::new(self.dbg.open, "Debug"))
-                .on_hover_text("The MIDI debugger: every message to and from the FM-1, decoded, with breakpoints (⌘⇧D)")
+            if ui.add_sized([Self::width_for(ui, &[tr("Debug")]), h], egui::SelectableLabel::new(self.dbg.open, tr("Debug")))
+                .on_hover_text(tr("The MIDI debugger: every message to and from the FM-1, decoded, with breakpoints (⌘⇧D)"))
                 .clicked()
             {
                 self.dbg.open = !self.dbg.open;
@@ -2358,13 +2365,13 @@ impl App {
             let picked = self.picked();
             let names: Vec<String> = picked.iter().map(|id| mellotron::pretty(id)).collect();
             let shown = if picked.is_empty() && self.new_firmware_at.is_some_and(|t| t.elapsed() < Duration::from_secs(15)) {
-                "New firmware: Sound FM-1 only".to_string()   // (a flash turned the app's sound off: on again here)
+                tr("New firmware: Sound FM-1 only").to_string()   // (a flash turned the app's sound off: on again here)
             } else if picked.is_empty() {
-                "Sound: FM-1 only".to_string()
+                tr("Sound: FM-1 only").to_string()
             } else if picked.len() <= 2 {
-                format!("Sound: {}", names.join(" + "))
+                trf("Sound: {}", &[&names.join(" + ")])
             } else {
-                format!("Sound: {} sounds", picked.len())
+                trf("Sound: {} sounds", &[&picked.len()])
             };
             let mut toggles: Vec<(String, bool)> = Vec::new();
             let mut only_fm1 = false;
@@ -2386,7 +2393,7 @@ impl App {
             egui::ComboBox::from_id_salt("sound").selected_text(shown).width(sw).height(620.0)
                 .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show_ui(ui, |ui| {
                 ui.set_min_width(260.0);
-                if ui.selectable_label(picked.is_empty(), "FM-1 only (no sounds from this computer)").clicked() {
+                if ui.selectable_label(picked.is_empty(), tr("FM-1 only (no sounds from this computer)")).clicked() {
                     only_fm1 = true;
                 }
                 // each sound with the same light as in the bar: green = on. Click to turn it on or off
@@ -2403,7 +2410,7 @@ impl App {
                         continue;
                     }
                     ui.separator();
-                    ui.label(egui::RichText::new(*group).strong().color(Color32::from_rgb(255, 210, 31)));
+                    ui.label(egui::RichText::new(tr(group)).strong().color(Color32::from_rgb(255, 210, 31)));
                     for id in have {
                         check(ui, id);
                         shown_ids.push(id);
@@ -2412,19 +2419,19 @@ impl App {
                 let others: Vec<&String> = installed.iter().filter(|i| i.as_str() != rich::ID && !shown_ids.contains(&i.as_str())).collect();
                 if !others.is_empty() {
                     ui.separator();
-                    ui.label(egui::RichText::new("More").strong().color(Color32::from_rgb(255, 210, 31)));
+                    ui.label(egui::RichText::new(tr("More")).strong().color(Color32::from_rgb(255, 210, 31)));
                     for id in others {
                         check(ui, id);
                     }
                 }
                 if installed.iter().any(|i| i == rich::ID) {
                     ui.separator();
-                    ui.label(egui::RichText::new("Rich (follows the FM-1's sound)").strong().color(Color32::from_rgb(255, 210, 31)));
+                    ui.label(egui::RichText::new(tr("Rich (follows the FM-1's sound)")).strong().color(Color32::from_rgb(255, 210, 31)));
                     check(ui, rich::ID);
                     if picked.iter().any(|p| p == rich::ID) {
                         let auto_p = rich::program_for(&rich::FM1_SOUND.lock().unwrap());
                         egui::ScrollArea::vertical().max_height(200.0).show(ui, |ui| {
-                            ui.selectable_value(&mut new_pick, None, format!("Auto · {} (follows the FM-1)", rich::GM[auto_p as usize]));
+                            ui.selectable_value(&mut new_pick, None, trf("Auto · {} (follows the FM-1)", &[&rich::GM[auto_p as usize]]));
                             for (i, n) in rich::GM.iter().enumerate() {
                                 ui.selectable_value(&mut new_pick, Some(i as u8), *n);
                             }
@@ -2432,28 +2439,28 @@ impl App {
                     }
                 }
                 if installed.is_empty() {
-                    ui.label("No sounds yet: Get sounds… below");
+                    ui.label(tr("No sounds yet: Get sounds… below"));
                 }
                 ui.separator();
-                ui.add_enabled(!picked.is_empty(), egui::Checkbox::new(&mut hear_fm1, "Hear the FM-1 too"))
-                    .on_hover_text("On: the FM-1's own sound as well. Off: only the sounds ticked above");
-                ui.add_enabled(!picked.is_empty(), egui::Checkbox::new(&mut sweeten_now, "Sweeten"))
-                    .on_hover_text("As a good stereo makes it: a little warmth and air, soft saturation, stereo width and a small room");
+                ui.add_enabled(!picked.is_empty(), egui::Checkbox::new(&mut hear_fm1, tr("Hear the FM-1 too")))
+                    .on_hover_text(tr("On: the FM-1's own sound as well. Off: only the sounds ticked above"));
+                ui.add_enabled(!picked.is_empty(), egui::Checkbox::new(&mut sweeten_now, tr("Sweeten")))
+                    .on_hover_text(tr("As a good stereo makes it: a little warmth and air, soft saturation, stereo width and a small room"));
                 // the AIK Piano's flavor (it plays when no FM-1 or other synth is plugged in: the Lookout)
                 ui.separator();
-                ui.label(egui::RichText::new("AIK Piano (plays when no synth is plugged in)").strong().color(Color32::from_rgb(255, 210, 31)));
+                ui.label(egui::RichText::new(tr("AIK Piano (plays when no synth is plugged in)")).strong().color(Color32::from_rgb(255, 210, 31)));
                 let cur = lookout::TUNING.load(std::sync::atomic::Ordering::Relaxed);
                 for (i, n) in lookout::TUNINGS.iter().enumerate() {
-                    if ui.selectable_label(cur == i as u8, *n).clicked() {
+                    if ui.selectable_label(cur == i as u8, tr(*n)).clicked() {
                         flavor_pick = Some(i as u8);
                     }
                 }
                 ui.separator();
-                if ui.button("Get sounds…").clicked() {
+                if ui.button(tr("Get sounds…")).clicked() {
                     more = true;
                     ui.close_menu();
                 }
-            }).response.on_hover_text("What you hear: the FM-1 alone, or one or several sounds from this computer as you play");
+            }).response.on_hover_text(tr("What you hear: the FM-1 alone, or one or several sounds from this computer as you play"));
             if only_fm1 {
                 self.set_mellotron(String::new());
             }
@@ -2468,9 +2475,9 @@ impl App {
             for (id, n) in lights {
                 let r = Self::led(ui, true, &n);
                 if id == "fm1" {
-                    r.on_hover_text(if picked.is_empty() { "You hear the FM-1's own sound" } else { "You hear the FM-1's own sound too (click: only the sounds from this computer)" })
+                    r.on_hover_text(if picked.is_empty() { tr("You hear the FM-1's own sound") } else { tr("You hear the FM-1's own sound too (click: only the sounds from this computer)") })
                         .clicked().then(|| if !picked.is_empty() { hear_fm1 = false; });
-                } else if r.on_hover_text(format!("You hear {n} (click to turn it off)")).clicked() {
+                } else if r.on_hover_text(trf("You hear {} (click to turn it off)", &[&n])).clicked() {
                     self.toggle_sound(&id, false);
                 }
             }
@@ -2492,46 +2499,46 @@ impl App {
                 self.open_sounds(ctx);
             }
             if self.stale() && !self.knobs_on && !self.lights_on {
-                let b = egui::Button::new(egui::RichText::new("Get Knobs and Lights ›").strong().color(Color32::BLACK)).fill(Color32::from_rgb(255, 210, 31));
-                if ui.add(b).on_hover_text("This firmware has the older Big Screen (the screen only). Its new version, with Big Knobs and Key Lights, is at aikellogg.com").clicked() {
+                let b = egui::Button::new(egui::RichText::new(tr("Get Knobs and Lights ›")).strong().color(Color32::BLACK)).fill(Color32::from_rgb(255, 210, 31));
+                if ui.add(b).on_hover_text(tr("This firmware has the older Big Screen (the screen only). Its new version, with Big Knobs and Key Lights, is at aikellogg.com")).clicked() {
                     open_url(MAKE_BIG_SCREEN);
                 }
             }
-            if ui.selectable_label(self.knobs_on, "Knobs")
-                .on_hover_text("Big Knobs: the FM-1's eight knobs, big. Drag or scroll one to turn the real one (Big Screen firmware from aikellogg.com)")
+            if ui.selectable_label(self.knobs_on, tr("Knobs"))
+                .on_hover_text(tr("Big Knobs: the FM-1's eight knobs, big. Drag or scroll one to turn the real one (Big Screen firmware from aikellogg.com)"))
                 .clicked() {
                 self.knobs_on = !self.knobs_on;
                 self.store();
             }
-            if ui.selectable_label(self.lights_on, "Lights")
-                .on_hover_text("Key Lights: the FM-1's keys and buttons, big, lit when they're lit on the FM-1 (where your fingers hide them)")
+            if ui.selectable_label(self.lights_on, tr("Lights"))
+                .on_hover_text(tr("Key Lights: the FM-1's keys and buttons, big, lit when they're lit on the FM-1 (where your fingers hide them)"))
                 .clicked() {
                 self.lights_on = !self.lights_on;
                 self.lights_auto = false; // (yours now: the Lookout leaves it alone)
                 self.store();
             }
-            if ui.selectable_label(self.double.is_some(), "Double")
-                .on_hover_text("Double track: a second copy of the FM-1's sound, a few milliseconds late and a hair out of tune, like a second take (Abbey Road's ADT). Any firmware: it plays on this computer's sound, with the FM-1 itself. Key: D")
+            if ui.selectable_label(self.double.is_some(), tr("Double"))
+                .on_hover_text(tr("Double track: a second copy of the FM-1's sound, a few milliseconds late and a hair out of tune, like a second take (Abbey Road's ADT). Any firmware: it plays on this computer's sound, with the FM-1 itself. Key: D"))
                 .clicked() {
                 self.toggle_double();
             }
-            if self.double.is_some() && ui.button("Sliders").on_hover_text("Double's sliders: Delay, Drift, Level, Width").clicked() {
+            if self.double.is_some() && ui.button(tr("Sliders")).on_hover_text(tr("Double's sliders: Delay, Drift, Level, Width")).clicked() {
                 self.double_view = true;
             }
-            if ui.selectable_label(self.speaker.on, "Speak")
-                .on_hover_text("Speak the screen: the words on the FM-1's screen read out loud as they change (through VoiceOver when it's on). For blind and low-vision players. Key: V. R reads the whole screen again")
+            if ui.selectable_label(self.speaker.on, tr("Speak"))
+                .on_hover_text(tr("Speak the screen: the words on the FM-1's screen read out loud as they change (through VoiceOver when it's on). For blind and low-vision players. Key: V. R reads the whole screen again"))
                 .clicked() {
                 self.speaker.toggle();
                 self.store();
             }
             birds::set_active(self.port.contains("BIRDS"));
             if self.port.contains("BIRDS") && !birds::pack_installed() {   // the real recordings + photos aren't here yet
-                if ui.button("Get bird pack").on_hover_text("BIG SCREEN BIRDS OF THE WORLD: each bird's real recording (SEL on the FM-1 plays it here), its photo and names for the spyglass. About 7 MB, from Wikimedia Commons, credited in CREDITS.md").clicked() {
+                if ui.button(tr("Get bird pack")).on_hover_text(tr("BIG SCREEN BIRDS OF THE WORLD: each bird's real recording (SEL on the FM-1 plays it here), its photo and names for the spyglass. About 7 MB, from Wikimedia Commons, credited in CREDITS.md")).clicked() {
                     birds::get_pack(ctx.clone());
                 }
             }
             if self.port.contains("BIRDS") {          // BIG SCREEN BIRDS OF THE WORLD: your own bird song onto the FM-1
-                if ui.button("Upload bird song…").on_hover_text("Choose a recording of a bird: it's traced into whistles and sent to the FM-1, which keeps it as YOUR BIRD (OCT+ after #27). SEL on the FM-1 plays your real recording here").clicked() {
+                if ui.button(tr("Upload bird song…")).on_hover_text(tr("Choose a recording of a bird: it's traced into whistles and sent to the FM-1, which keeps it as YOUR BIRD (OCT+ after #27). SEL on the FM-1 plays your real recording here")).clicked() {
                     if let Some(l) = &self.link {
                         birds::upload(l.out.clone());
                     }
@@ -2541,22 +2548,22 @@ impl App {
                     ui.label(st);
                 }
             }
-            if ui.selectable_label(self.tour.is_some(), if self.tour.is_some() { "Stop tour" } else { "Learn" })
-                .on_hover_text("Learn this firmware: a spoken tour of the firmware on your FM-1, about three minutes. It opens each page for you (nothing is recorded, saved or cleared). Key: L")
+            if ui.selectable_label(self.tour.is_some(), if self.tour.is_some() { tr("Stop tour") } else { tr("Learn") })
+                .on_hover_text(tr("Learn this firmware: a spoken tour of the firmware on your FM-1, about three minutes. It opens each page for you (nothing is recorded, saved or cleared). Key: L"))
                 .clicked() {
                 self.toggle_tour();
             }
-            if ui.selectable_label(self.macros_open, "Macros")
-                .on_hover_text("Macros: one click does a job that takes many presses on the FM-1, for the firmware on it. Key: K")
+            if ui.selectable_label(self.macros_open, tr("Macros"))
+                .on_hover_text(tr("Macros: one click does a job that takes many presses on the FM-1, for the firmware on it. Key: K"))
                 .clicked() {
                 self.macros_open = !self.macros_open;
             }
-            if ui.selectable_label(self.glass_on, "Spyglass").clicked() {
+            if ui.selectable_label(self.glass_on, tr("Spyglass")).clicked() {
                 self.glass_on = !self.glass_on;
                 self.store();
             }
             // (its room kept while the spyglass is off)
-            if ui.add_visible(self.glass_on, egui::SelectableLabel::new(self.glass_float, "Float")).clicked() {
+            if ui.add_visible(self.glass_on, egui::SelectableLabel::new(self.glass_float, tr("Float"))).clicked() {
                 self.glass_float = !self.glass_float;
                 let f = self.float.lock().unwrap();
                 self.float_open = (f.size, f.at);
@@ -2564,19 +2571,42 @@ impl App {
                 self.store();
             }
             let before = self.look;
+            let mut lang_changed = false;
             Self::fit(ui, Self::combo_w(ui, 120.0));
             egui::ComboBox::from_id_salt("look").selected_text(self.look.name()).width(120.0).show_ui(ui, |ui| {
                 for l in Look::ALL {
                     ui.selectable_value(&mut self.look, l, l.name());
                 }
-            });
+                // the app's words (kept in this menu: no new button in the bar)
+                ui.separator();
+                ui.label(egui::RichText::new(tr("Language")).strong().color(Color32::from_rgb(255, 210, 31)));
+                let choice = i18n::choice();
+                let mut pick: Option<&str> = None;
+                let auto = format!("{} ({})", tr("Automatic"), i18n::LANGS[i18n::system_lang()].1);
+                if ui.selectable_label(choice == "auto", auto).on_hover_text(tr("The computer's own language")).clicked() {
+                    pick = Some("auto");
+                }
+                for (key, name) in i18n::LANGS {
+                    if ui.selectable_label(choice == key, name).clicked() {
+                        pick = Some(key);
+                    }
+                }
+                if let Some(k) = pick.filter(|k| *k != choice) {
+                    i18n::set(k);
+                    lang_changed = true;
+                }
+            }).response.on_hover_text(tr("Screen colors and language"));
+            if lang_changed {
+                ctx.request_repaint();
+                self.store();
+            }
             if self.look != before {
                 self.repaint_all(); // repaint in the new look
                 self.store();
             }
             // the FM-1's own screen, dimmed (dim_sync): its level and "Match the FM-1"
             if self.dimmable {
-                let name = |v: u8| format!("Screen: {}%", v as u32 * 100 / 16);
+                let name = |v: u8| trf("Screen: {}%", &[&(v as u32 * 100 / 16)]);
                 let before = (self.screen_bright, self.match_fm1);
                 Self::fit(ui, Self::combo_w(ui, 120.0));
                 egui::ComboBox::from_id_salt("screen_bright").selected_text(name(self.screen_bright)).width(120.0).show_ui(ui, |ui| {
@@ -2584,8 +2614,8 @@ impl App {
                         ui.selectable_value(&mut self.screen_bright, v, name(v));
                     }
                     ui.separator();
-                    ui.checkbox(&mut self.match_fm1, "Match the FM-1").on_hover_text("This window's FM-1 screen dimmed the same, so the two look alike");
-                }).response.on_hover_text("The FM-1's own screen: dimmer for a dark stage or to rest it (a still page left bright can stay faintly on an LCD). Kept here and set again when the FM-1 restarts");
+                    ui.checkbox(&mut self.match_fm1, tr("Match the FM-1")).on_hover_text(tr("This window's FM-1 screen dimmed the same, so the two look alike"));
+                }).response.on_hover_text(tr("The FM-1's own screen: dimmer for a dark stage or to rest it (a still page left bright can stay faintly on an LCD). Kept here and set again when the FM-1 restarts"));
                 if (self.screen_bright, self.match_fm1) != before {
                     ui.ctx().request_repaint();
                     self.store();
@@ -2594,13 +2624,13 @@ impl App {
             // Volume Clamping (volclamp.rs), when the firmware has it: OFF or 10..95 %, and a red light while it's on
             if let Some(cur) = self.vol_clamp() {
                 if let Some(p) = cur {
-                    let w = Self::width_for(ui, &[&format!("Volume clamping on: {p}%")]) + 30.0;
+                    let w = Self::width_for(ui, &[&trf("Volume clamping on: {}%", &[&p])]) + 30.0;
                     Self::fit(ui, w);
                     Self::clamp_light(ui, p, false);
                 }
                 let mut pick = cur;
                 Self::fit(ui, Self::combo_w(ui, 190.0));
-                egui::ComboBox::from_id_salt("vol_clamp").selected_text(format!("Volume clamping: {}", volclamp::name(cur))).width(190.0).show_ui(ui, |ui| {
+                egui::ComboBox::from_id_salt("vol_clamp").selected_text(trf("Volume clamping: {}", &[&volclamp::name(cur)])).width(190.0).show_ui(ui, |ui| {
                     ui.selectable_value(&mut pick, None, "OFF");
                     if cur.is_some_and(|p| !volclamp::choices().any(|c| c == p)) {
                         ui.selectable_value(&mut pick, cur, volclamp::name(cur));   // (set on the FM-1: 33 %)
@@ -2608,7 +2638,7 @@ impl App {
                     for c in volclamp::choices() {
                         ui.selectable_value(&mut pick, Some(c), volclamp::name(Some(c)));
                     }
-                }).response.on_hover_text("Volume clamping, for kids: the FM-1 is never louder than MASTER at this level. MASTER still works all the way, only quieter. Kept on the FM-1 after power-off; its PLAY button glows red while it's on");
+                }).response.on_hover_text(tr("Volume clamping, for kids: the FM-1 is never louder than MASTER at this level. MASTER still works all the way, only quieter. Kept on the FM-1 after power-off; its PLAY button glows red while it's on"));
                 if pick != cur {
                     if let Some(l) = &self.link {
                         let _ = l.out.lock().unwrap().send(&volclamp::set(pick));
@@ -2617,9 +2647,9 @@ impl App {
                     ui.ctx().request_repaint();
                 }
             }
-            let w = Self::width_for(ui, &["Leave full screen", "Full screen"]);
+            let w = Self::width_for(ui, &[tr("Leave full screen"), tr("Full screen")]);
             Self::fit(ui, w);
-            if ui.add_sized([w, h], egui::Button::new(if self.full_screen { "Leave full screen" } else { "Full screen" })).clicked() {
+            if ui.add_sized([w, h], egui::Button::new(if self.full_screen { tr("Leave full screen") } else { tr("Full screen") })).clicked() {
                 self.full_screen = !self.full_screen;
                 ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(self.full_screen));
             }
@@ -2631,14 +2661,14 @@ impl App {
             let open = self.shared.lock().unwrap().identity.as_deref().is_some_and(install::is_open_firmware);
             if showing && wired && open && other_build.is_some() && self.install.is_none() {
                 if self.confirming {
-                    if ui.button("Install now (keep the FM-1 plugged in)").clicked() {
+                    if ui.button(tr("Install now (keep the FM-1 plugged in)")).clicked() {
                         self.confirming = false;
                         self.start_install();
                     }
-                    if ui.button("Cancel").clicked() {
+                    if ui.button(tr("Cancel")).clicked() {
                         self.confirming = false;
                     }
-                } else if ui.button("Update the FM-1's Big Screen firmware…").clicked() {
+                } else if ui.button(tr("Update the FM-1's Big Screen firmware…")).clicked() {
                     self.confirming = true;
                 }
             }
@@ -2649,7 +2679,7 @@ impl App {
             let status = match &self.link {
                 Some(_) if firmware.is_some() => format!("FM-1: {}", screen::firmware_name(firmware.as_deref().unwrap_or(""), identity.as_deref())),
                 Some(l) => format!("FM-1: {}", l.name),
-                None => "FM-1: not found".into(),
+                None => tr("FM-1: not found").into(),
             };
             // (a fixed width: "FM-1: not found" and a firmware's name take the same room)
             Self::fit(ui, 170.0);
@@ -2838,9 +2868,9 @@ fn open(name: &str, shared: Arc<Mutex<Shared>>, played: Arc<Mutex<keys::Played>>
                 }
                 if let Some(st) = birds::reply(m) {
                     *birds::status().lock().unwrap() = match st {
-                        0 => "Saved on the FM-1: YOUR BIRD (OCT+ after #27)".into(),
-                        1 => "It didn't arrive whole: upload it again".into(),
-                        _ => "The FM-1 couldn't save it".into(),
+                        0 => tr("Saved on the FM-1: YOUR BIRD (OCT+ after #27)").into(),
+                        1 => tr("It didn't arrive whole: upload it again").into(),
+                        _ => tr("The FM-1 couldn't save it").into(),
                     };
                     ctx.request_repaint();
                 }
@@ -2957,7 +2987,7 @@ impl App {
                 if resp.hovered() {
                     ctx.set_cursor_icon(egui::CursorIcon::PointingHand);
                 }
-                if resp.on_hover_text("Click to work with this FM-1").clicked() {
+                if resp.on_hover_text(tr("Click to work with this FM-1")).clicked() {
                     pick = *other;
                 }
             }
@@ -3059,7 +3089,7 @@ impl App {
         let side = size + 2.0 * FLOAT_PAD;
         // Fixed while it's open: moving and resizing go straight to the window.
         let mut builder = egui::ViewportBuilder::default()
-            .with_title("Spyglass")
+            .with_title(tr("Spyglass"))
             .with_icon(app_icon())
             .with_inner_size([side, side])
             .with_decorations(false)
@@ -3173,7 +3203,7 @@ impl eframe::App for App {
         // The Lookout: new synths and keyboards; the FM-1 coming after the start flashes too
         self.lookout.look();
         if self.link.is_some() && !self.had_link && self.started.elapsed() > Duration::from_secs(4) {
-            self.lookout.show("New hardware synth found", "FM-1", "Its screen shows here, and your keyboard plays it");
+            self.lookout.show(tr("New hardware synth found"), "FM-1", tr("Its screen shows here, and your keyboard plays it"));
             self.plug_help = false;
         }
         self.had_link = self.link.is_some();
@@ -3181,8 +3211,8 @@ impl eframe::App for App {
         // the spyglass's first line: the keyboard playing
         *lookout::KEYBOARD.lock().unwrap() = match &self.keys {
             Some(k) => k.name.split(" (").next().unwrap_or(&k.name).to_string(),
-            None if self.link.is_some() => "FM-1's own keys".to_string(),
-            None => "Keyboard on the screen".to_string(),
+            None if self.link.is_some() => tr("FM-1's own keys").to_string(),
+            None => tr("Keyboard on the screen").to_string(),
         };
         // an FM-1 and no MIDI keyboard: Lights (the FM-1's keys, lit as they're played) comes on by itself
         let want_lights = self.link.is_some() && self.keys.is_none();
@@ -3293,7 +3323,7 @@ impl eframe::App for App {
                 .frame(egui::Frame::new().fill(Color32::from_gray(28)).inner_margin(egui::Margin::same(10)))
                 .show(ctx, |ui| {
                     ui.horizontal_top(|ui| {
-                        if ui.add_sized([86.0, 44.0], egui::Button::new(egui::RichText::new("Stop").size(22.0))).clicked() {
+                        if ui.add_sized([86.0, 44.0], egui::Button::new(egui::RichText::new(tr("Stop")).size(22.0))).clicked() {
                             self.tour_stop = true;
                         }
                         ui.vertical(|ui| {
@@ -3340,9 +3370,9 @@ impl eframe::App for App {
                 .frame(egui::Frame::new().fill(Color32::from_gray(18)).inner_margin(egui::Margin::same(12)))
                 .show(ctx, |ui| {
                     ui.horizontal_wrapped(|ui| {
-                        ui.label(egui::RichText::new("This firmware has the older Big Screen: the screen only. For Big Knobs and Key Lights, install its new version.")
+                        ui.label(egui::RichText::new(tr("This firmware has the older Big Screen: the screen only. For Big Knobs and Key Lights, install its new version."))
                             .size(22.0).strong().color(Color32::from_rgb(255, 210, 31)));
-                        let b = egui::Button::new(egui::RichText::new("Get it at aikellogg.com  ›").size(24.0).strong().color(Color32::BLACK))
+                        let b = egui::Button::new(egui::RichText::new(tr("Get it at aikellogg.com  ›")).size(24.0).strong().color(Color32::BLACK))
                             .fill(Color32::from_rgb(255, 210, 31)).min_size(vec2(320.0, 48.0));
                         if ui.add(b).clicked() {
                             open_url(MAKE_BIG_SCREEN);
@@ -3386,7 +3416,7 @@ impl eframe::App for App {
             egui::TopBottomPanel::top("multi_install").show_separator_line(false)
                 .frame(egui::Frame::new().fill(Color32::from_gray(18)).inner_margin(egui::Margin::same(12)))
                 .show(ctx, |ui| {
-                    ui.label(egui::RichText::new("To install firmware, leave just that one FM-1 plugged in: with several, it could go to the wrong one.")
+                    ui.label(egui::RichText::new(tr("To install firmware, leave just that one FM-1 plugged in: with several, it could go to the wrong one."))
                         .size(22.0).strong().color(Color32::from_rgb(255, 210, 31)));
                 });
             ctx.request_repaint_after(Duration::from_secs(1));
@@ -3403,7 +3433,7 @@ impl eframe::App for App {
             } else if self.link.is_none() && self.install.is_none() && !spyglass_alone {
                 self.lookout_screen(ui, area);
             } else if spyglass_alone {
-                p.text(area.center_bottom() - vec2(0.0, 24.0), Align2::CENTER_CENTER, "No FM-1 yet: its screen shows here when it's plugged in",
+                p.text(area.center_bottom() - vec2(0.0, 24.0), Align2::CENTER_CENTER, tr("No FM-1 yet: its screen shows here when it's plugged in"),
                     FontId::proportional(18.0), Color32::GRAY);
                 self.spyglass(ui, ctx, area);
             } else if let Some(tex) = &self.texture {
@@ -3426,7 +3456,7 @@ impl eframe::App for App {
                         }
                     }
                 } else if !in_here {
-                    p.text(area.center() - vec2(0.0, 50.0), Align2::CENTER_CENTER, "The mirror is hidden", FontId::proportional(24.0), Color32::GRAY);
+                    p.text(area.center() - vec2(0.0, 50.0), Align2::CENTER_CENTER, tr("The mirror is hidden"), FontId::proportional(24.0), Color32::GRAY);
                 }
                 if in_here {
                     self.spyglass(ui, ctx, area);
@@ -3434,7 +3464,7 @@ impl eframe::App for App {
                 // Always a way back that doesn't need the bar, which hides itself.
                 if !self.mirror_on {
                     let at = if in_here { area.center_bottom() - vec2(0.0, 44.0) } else { area.center() + vec2(0.0, 10.0) };
-                    if ui.put(Rect::from_center_size(at, vec2(220.0, 56.0)), egui::Button::new("Show mirror")).clicked() {
+                    if ui.put(Rect::from_center_size(at, vec2(220.0, 56.0)), egui::Button::new(tr("Show mirror"))).clicked() {
                         self.mirror_on = true;
                         self.store();
                     }
@@ -3469,21 +3499,21 @@ impl App {
         let p = ui.painter().clone();
         let synths = lookout::synth_names();
         let (head, sub) = if synths.is_empty() {
-            ("Playing the built-in AIK Piano".to_string(), "Plug in an FM-1 or any USB synth: it's found at once".to_string())
+            (tr("Playing the built-in AIK Piano").to_string(), tr("Plug in an FM-1 or any USB synth: it's found at once").to_string())
         } else {
-            (format!("Playing {}", synths.iter().map(|n| n.split(" (").next().unwrap_or(n)).collect::<Vec<_>>().join(" + ")), "Plug in an FM-1: it's found at once".to_string())
+            (trf("Playing {}", &[&synths.iter().map(|n| n.split(" (").next().unwrap_or(n)).collect::<Vec<_>>().join(" + ")]), tr("Plug in an FM-1: it's found at once").to_string())
         };
         p.text(egui::pos2(area.center().x, top), Align2::CENTER_CENTER, head, FontId::proportional(40.0), Color32::from_rgb(255, 210, 31));
         p.text(egui::pos2(area.center().x, top + 50.0), Align2::CENTER_CENTER, sub, FontId::proportional(24.0), Color32::from_gray(180));
         let b = Rect::from_center_size(egui::pos2(area.center().x, top + 110.0), vec2(320.0, 48.0));
-        if ui.put(b, egui::Button::new(egui::RichText::new("How to plug in an FM-1  ›").size(20.0))).clicked() {
+        if ui.put(b, egui::Button::new(egui::RichText::new(tr("How to plug in an FM-1  ›")).size(20.0))).clicked() {
             self.plug_help = true;
         }
         // the AIK Piano's flavor: Regular, Stretched, or Rick's flavor (quarter-comma meantone) (click to change)
         let t = lookout::TUNING.load(std::sync::atomic::Ordering::Relaxed) as usize;
         let tb = Rect::from_center_size(egui::pos2(area.center().x, top + 165.0), vec2(520.0, 44.0));
-        if ui.put(tb, egui::Button::new(egui::RichText::new(format!("AIK Piano: {}  ›", lookout::TUNINGS[t])).size(20.0)))
-            .on_hover_text("Regular: today's tuning (equal temperament). Stretched: like a piano tuner leaves a real piano. Rick's flavor: quarter-comma meantone, pure major thirds, sweet in C and nearby keys. Adaptive: follows what you play, every chord pure, in every key")
+        if ui.put(tb, egui::Button::new(egui::RichText::new(trf("AIK Piano: {}  ›", &[&tr(lookout::TUNINGS[t])])).size(20.0)))
+            .on_hover_text(tr("Regular: today's tuning (equal temperament). Stretched: like a piano tuner leaves a real piano. Rick's flavor: quarter-comma meantone, pure major thirds, sweet in C and nearby keys. Adaptive: follows what you play, every chord pure, in every key"))
             .clicked()
         {
             lookout::TUNING.store(((t + 1) % lookout::TUNINGS.len()) as u8, std::sync::atomic::Ordering::Relaxed);
@@ -3493,7 +3523,7 @@ impl App {
             let kb = Rect::from_min_max(egui::pos2(area.left() + 20.0, area.bottom() - (area.height() * 0.32).max(140.0)), egui::pos2(area.right() - 20.0, area.bottom() - 16.0));
             self.screen_keyboard(ui, kb);
         } else if let Some(k) = &self.keys {
-            p.text(egui::pos2(area.center().x, top + 215.0), Align2::CENTER_CENTER, format!("Keyboard: {}", k.name.split(" (").next().unwrap_or(&k.name)),
+            p.text(egui::pos2(area.center().x, top + 215.0), Align2::CENTER_CENTER, trf("Keyboard: {}", &[&k.name.split(" (").next().unwrap_or(&k.name)]),
                 FontId::proportional(20.0), Color32::from_gray(150));
         }
     }
@@ -3578,6 +3608,7 @@ fn app_icon() -> std::sync::Arc<egui::IconData> {
 fn main() -> eframe::Result {
     // where the main window was last time (so it opens on the same screen)
     let saved: Value = settings_path().and_then(|p| std::fs::read(p).ok()).and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+    i18n::set(saved["language"].as_str().unwrap_or("auto"));   // the app's words: the language picked, or the computer's
     let at = saved["window_x"].as_f64().zip(saved["window_y"].as_f64()).map(|(x, y)| [x as f32, y as f32]);
     let mut viewport = egui::ViewportBuilder::default();
     if let Some(at) = at {

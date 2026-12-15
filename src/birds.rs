@@ -328,13 +328,13 @@ pub fn upload(out: Arc<Mutex<midir::MidiOutputConnection>>) {
         let pick = std::process::Command::new("osascript")
             .args(["-e", "POSIX path of (choose file with prompt \"Choose a bird song for the FM-1 (a recording: WAV, MP3, FLAC, M4A...)\" of type {\"public.audio\"})"])
             .output();
-        let Ok(pick) = pick else { set("Couldn't open the file panel"); return };
+        let Ok(pick) = pick else { set(crate::i18n::tr("Couldn't open the file panel")); return };
         let path = String::from_utf8_lossy(&pick.stdout).trim().to_string();
         if path.is_empty() { set(""); return; }
         let p = std::path::PathBuf::from(&path);
-        set("Tracing your bird song…");
-        let Some((x, rate)) = read_any(&p) else { set("Couldn't read that recording"); return };
-        let Some(song) = trace(&x, rate) else { set("No bird song found in it (too quiet, or no whistles)"); return };
+        set(crate::i18n::tr("Tracing your bird song…"));
+        let Some((x, rate)) = read_any(&p) else { set(crate::i18n::tr("Couldn't read that recording")); return };
+        let Some(song) = trace(&x, rate) else { set(crate::i18n::tr("No bird song found in it (too quiet, or no whistles)")); return };
         let name: String = p.file_stem().map(|s| s.to_string_lossy().replace(['_', '-'], " ")).unwrap_or_default();
         let name: String = name.chars().filter(|c| c.is_ascii() && !c.is_ascii_control()).take(23).collect();
         // its real recording: the same stretch, for SEL (REAL) on the FM-1
@@ -345,12 +345,12 @@ pub fn upload(out: Arc<Mutex<midir::MidiOutputConnection>>) {
             let b = (a + song.p.len() * HOP + N).min(x44.len());
             let _ = write_wav(&d.join("28.wav"), &x44[a..b], SR);
         }
-        set("Sending it to the FM-1…");
+        set(crate::i18n::tr("Sending it to the FM-1…"));
         for f in frames(&song, if name.is_empty() { "Your Bird" } else { &name }) {
             let _ = out.lock().unwrap().send(&f);
             std::thread::sleep(std::time::Duration::from_millis(25));
         }
-        set(&format!("Sent: {} ({:.1} s). The FM-1 saves it as YOUR BIRD.", if name.is_empty() { "your bird" } else { &name }, song.p.len() as f32 / 200.0));
+        set(&crate::i18n::trf("Sent: {} ({} s). The FM-1 saves it as YOUR BIRD.", &[&if name.is_empty() { crate::i18n::tr("your bird") } else { &name }, &format!("{:.1}", song.p.len() as f32 / 200.0)]));
     });
 }
 
