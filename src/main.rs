@@ -134,6 +134,9 @@ fn picture_mask(px: &[u16], side: usize) -> Vec<bool> {
     window(&core).into_iter().map(|(n, _)| n > 0).collect()
 }
 
+/// At or below this brightness (0..1) a pixel is background to Bright color: never lifted.
+const NEAR_BLACK: f32 = 0.06;
+
 #[derive(Clone, Copy, PartialEq)]
 enum Look {
     Color,
@@ -187,6 +190,9 @@ impl Look {
         let lit = |v: f32| ((v * 1.6).min(1.0) * 255.0) as u8;
         match self {
             Look::Color => Color32::from_rgb(r, g, b),
+            // A near-black (a graph's dark fill, a faint grid: PERF-1's filter page is 0,8,8) is background, not
+            // text: keep it as it is. Lifted, it turned the empty part of PERF-1's graphs light grey.
+            Look::Bright if luma <= NEAR_BLACK => Color32::from_rgb(r, g, b),
             Look::Bright => {
                 // Brighter, and any colour that isn't the black background up to at least 80%
                 // brightness, keeping its hue: a dark purple on black becomes a light lilac.
@@ -3644,5 +3650,25 @@ mod tint_tests {
     fn full_is_white_and_dimmer_is_darker() {
         assert_eq!(super::screen_tint(16), super::Color32::WHITE);
         assert!(super::screen_tint(8).r() < 200 && super::screen_tint(4).r() < super::screen_tint(8).r());
+    }
+}
+
+#[cfg(test)]
+mod bright_near_black_tests {
+    use super::*;
+
+    #[test]
+    fn bright_keeps_near_black_dark_and_still_lifts_dark_text() {
+        // PERF-1's filter graph fill (0,8,8) and its grid (11,16,21) stay dark
+        for c in [0x0041u16, 0x0882] {
+            let p = Look::Bright.paint(c);
+            assert!(p.r() < 40 && p.g() < 40 && p.b() < 40, "{c:#06x} -> {p:?}");
+        }
+        // a dark purple on black (40,0,60) is still lifted to be read
+        let p = Look::Bright.paint(0x2807);
+        assert!(p.r() > 150 && p.b() > 150, "{p:?}");
+        // a whole PERF-1 graph: none of it turns light grey
+        let px = vec![0x0041u16; 240 * 240];
+        assert!(Look::Bright.paint_all(&px, 240).iter().all(|p| p.r() < 40 && p.g() < 40));
     }
 }
