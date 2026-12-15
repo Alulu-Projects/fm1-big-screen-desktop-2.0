@@ -272,7 +272,7 @@ If M-Upgrade says "invalid device information", unplug other MIDI gear such as a
 - **F**: full screen (Esc to leave). Drag the window to another monitor or a TV first if you like.
 - **M**, or **Hide mirror** in the bar: hides the FM-1's screen, to keep only the spyglass. **Show mirror** brings it back.
 - **S**, or **Smooth: off / on** in the bar: takes the jaggies off the FM-1's text and lines (on to begin with, every time FM-1 Big Screen starts). It's a smoothed copy, so turning it off shows exactly what the FM-1 sends. From 1.3.9 it's smooth *and* sharp: a Lanczos enlargement and a sharpening, so letters stay crisp, also on firmwares that shade their screens with dots (Erik37); 1.3.10 sharpens more firmly.
-- **Looks**: Color, Bright color (lifts dark text and lines, like purple on black, so they can be read; from 1.3.16 it leaves pictures, panels and dotted backgrounds in their own colours, so Erik37's piano isn't washed out), Yellow on black, White on black, Black on white.
+- **Looks**: Color, Bright color (lifts dark text and lines, like purple on black, so they can be read; from 1.3.16 it leaves pictures, panels and dotted backgrounds in their own colours, so Erik37's piano isn't washed out; from 1.3.56 it leaves near-black backgrounds dark, so PERF-1's filter and LFO graphs don't turn grey), Yellow on black, White on black, Black on white.
 - The buttons hide after a few seconds so the screen is as big as it can be; move the mouse to bring
   them back.
 - **FM-1 screen** (new in 1.3.53): a slider under the knobs dims **the FM-1's own little screen**: 100%, 50%, 25% or
