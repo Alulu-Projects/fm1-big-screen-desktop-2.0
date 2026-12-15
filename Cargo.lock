@@ -1295,7 +1295,7 @@ dependencies = [
 
 [[package]]
 name = "fm1-mirror"
-version = "1.3.57"
+version = "1.3.58"
 dependencies = [
  "claxon",
  "core-foundation-sys",
