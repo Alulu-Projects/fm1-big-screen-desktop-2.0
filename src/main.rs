@@ -11,6 +11,7 @@
 mod bigscreen2;
 mod birds;
 mod chord;
+mod controls;
 mod debug;
 #[cfg(feature = "debugger")]
 mod debugui;
@@ -478,6 +479,10 @@ struct App {
     /// The channel Keys sends on: 1 to 16, or 0 for as they come.
     keys_channel: u8,
     keys_changed: bool,
+    /// Another keyboard (or None) was picked while a MiniLab 3 was plugged in: it isn't taken by itself then, until
+    /// it's plugged in again.
+    minilab_declined: bool,
+    minilab_here: Option<bool>,
     /// The Lookout: synths and keyboards plugged in later (found, flashed, played), and the AIK Piano meanwhile.
     lookout: lookout::Lookout,
     /// The AIK Piano's sound output (opened on the main thread at the start; kept for good).
@@ -674,6 +679,9 @@ impl App {
             // (an older "all to channel 1" switch carries over)
             keys_channel: saved["keys_channel"].as_u64().map(|c| c.min(16) as u8).unwrap_or(if saved["keys_to_one"].as_bool().unwrap_or(true) { 1 } else { 0 }),
             keys_changed: false,
+            // (None saved by an older version was a choice: kept)
+            minilab_declined: saved["minilab_declined"].as_bool().unwrap_or(saved["keys"] == "-"),
+            minilab_here: None,
             lookout: lookout::Lookout::new(),
             _piano: lookout::start_piano(),
             vk_note: None,
@@ -912,7 +920,7 @@ impl App {
     fn store(&self) {
         let Some(path) = settings_path() else { return };
         let _ = std::fs::create_dir_all(path.parent().unwrap());
-        let mut s = json!({ "look": self.look.key(), "screen_bright": self.screen_bright, "match_fm1": self.match_fm1, "keys": self.keys_choice, "keys_channel": self.keys_channel, "spyglass": self.glass_on, "mirror": self.mirror_on, "smooth": self.smooth_on, "spyglass_float": self.glass_float, "mellotron": self.mellotron_sound, "fm1_with_mellotron": self.fm1_with_mellotron, "sweeten": self.sweeten, "knobs": self.knobs_on, "lights": self.lights_on && !self.lights_auto, "flavor": lookout::TUNING.load(std::sync::atomic::Ordering::Relaxed), "rich_pick": *rich::PICK.lock().unwrap(), "last_firmware": self.last_firmware, "side_by_side": self.side_by_side, "fm1_port": self.port, "locked": self.locked, "language": i18n::choice(), "voice": self.sh_speak, "speak": self.speaker.on, "double_sliders": [double::DELAY.load(std::sync::atomic::Ordering::Relaxed), double::DRIFT.load(std::sync::atomic::Ordering::Relaxed), double::LEVEL.load(std::sync::atomic::Ordering::Relaxed), double::WIDTH.load(std::sync::atomic::Ordering::Relaxed)] });
+        let mut s = json!({ "look": self.look.key(), "screen_bright": self.screen_bright, "match_fm1": self.match_fm1, "keys": self.keys_choice, "keys_channel": self.keys_channel, "minilab_declined": self.minilab_declined, "spyglass": self.glass_on, "mirror": self.mirror_on, "smooth": self.smooth_on, "spyglass_float": self.glass_float, "mellotron": self.mellotron_sound, "fm1_with_mellotron": self.fm1_with_mellotron, "sweeten": self.sweeten, "knobs": self.knobs_on, "lights": self.lights_on && !self.lights_auto, "flavor": lookout::TUNING.load(std::sync::atomic::Ordering::Relaxed), "rich_pick": *rich::PICK.lock().unwrap(), "last_firmware": self.last_firmware, "side_by_side": self.side_by_side, "fm1_port": self.port, "locked": self.locked, "language": i18n::choice(), "voice": self.sh_speak, "speak": self.speaker.on, "double_sliders": [double::DELAY.load(std::sync::atomic::Ordering::Relaxed), double::DRIFT.load(std::sync::atomic::Ordering::Relaxed), double::LEVEL.load(std::sync::atomic::Ordering::Relaxed), double::WIDTH.load(std::sync::atomic::Ordering::Relaxed)] });
         #[cfg(feature = "debugger")]
         {
             s["debugger_dark"] = json!(debugui::is_dark());
@@ -1606,9 +1614,17 @@ impl App {
     /// it's unplugged or another is chosen.
     fn keep_keys(&mut self, ctx: &egui::Context) {
         let sources = keys::sources();
+        let minilab = sources.iter().any(|n| controls::is_minilab(n));
+        if minilab && self.minilab_here == Some(false) && self.minilab_declined {
+            self.minilab_declined = false; // just plugged in: that's the one to play
+            self.store();
+        }
+        self.minilab_here = Some(minilab);
+        let want = controls::wanted(&self.keys_choice, self.minilab_declined, &sources);
         if let Some(k) = &self.keys {
-            if self.keys_changed || !sources.contains(&k.name) {
+            if self.keys_changed || !sources.contains(&k.name) || (minilab && want.as_ref() != Some(&k.name)) {
                 self.keys = None;
+                controls::closed();
                 if let Some(link) = &self.link {
                     keys::silence(&link.out);
                 }
@@ -1616,14 +1632,28 @@ impl App {
         }
         self.keys_changed = false;
         if self.keys.is_none() {
-            let want = match self.keys_choice.as_str() {
-                "-" => None,
-                "" => keys::keyboard_first(&sources),
-                name => sources.iter().find(|n| *n == name).cloned(),
-            };
             if let Some(name) = want {
                 self.keys = keys::Keys::open(&name, self.keys_out.clone(), self.played.clone(), self.keys_channel, ctx.clone());
             }
+        }
+    }
+
+    /// Something moved or pressed on the keyboard's panel beside the screen.
+    fn control_asked(&self, a: controls::Ask) {
+        const PLAY: u8 = 12;
+        const REC: u8 = 13;
+        let playing = self.shared.lock().unwrap().lights.is_some_and(|l| l.btns & (1 << PLAY) != 0);
+        match a {
+            controls::Ask::Send(mut m) => {
+                m[0] |= self.keys_channel.saturating_sub(1);
+                if let Some(o) = self.keys_out.lock().unwrap().clone() {
+                    let _ = o.lock().unwrap().send(&m);
+                }
+            }
+            controls::Ask::Play if !playing => self.tap(PLAY),
+            controls::Ask::Stop if playing => self.tap(PLAY), // (PLAY starts and stops)
+            controls::Ask::Record => self.tap(REC),
+            _ => {}
         }
     }
 
@@ -2314,13 +2344,23 @@ impl App {
                 None if self.keys_choice == "-" => tr("Keys: none").into(),
                 None => tr("Keys…").into(),
             };
-            let (choice, channel) = (self.keys_choice.clone(), self.keys_channel);
+            let (channel, mut picked) = (self.keys_channel, false);
             egui::ComboBox::from_id_salt("keys").selected_text(shown).width(200.0).show_ui(ui, |ui| {
-                ui.selectable_value(&mut self.keys_choice, String::new(), tr("Any keyboard plugged in"));
-                for name in keys::sources() {
-                    ui.selectable_value(&mut self.keys_choice, name.clone(), name);
+                let sources = keys::sources();
+                let open = self.keys.as_ref().map(|k| k.name.clone());
+                let mut pick = |ui: &mut egui::Ui, value: &str, text: &str| {
+                    let on = match &open { Some(o) if !self.minilab_declined && controls::is_minilab(o) => o == value, _ => self.keys_choice == value };
+                    if ui.selectable_label(on, text).clicked() {
+                        self.keys_choice = value.to_string();
+                        self.minilab_declined = !controls::is_minilab(value) && sources.iter().any(|n| controls::is_minilab(n));
+                        picked = true;
+                    }
+                };
+                pick(ui, "", tr("Any keyboard plugged in"));
+                for name in &sources {
+                    pick(ui, name, name);
                 }
-                ui.selectable_value(&mut self.keys_choice, "-".to_string(), tr("None"));
+                pick(ui, "-", tr("None"));
                 ui.separator();
                 ui.label(tr("Send on"));
                 ui.selectable_value(&mut self.keys_channel, 1, tr("Channel 1 (the FM-1's own: the usual one)"));
@@ -2329,7 +2369,7 @@ impl App {
                 }
                 ui.selectable_value(&mut self.keys_channel, 0, tr("As they come (each note on its own channel)"));
             });
-            if self.keys_choice != choice || self.keys_channel != channel {
+            if picked || self.keys_channel != channel {
                 self.keys_changed = true;
                 self.looked = None; // connect it now
                 self.store();
@@ -3291,6 +3331,10 @@ impl eframe::App for App {
         if moved && self.dim_row_at.is_none() {
             self.last_move = Instant::now();
         }
+        // a menu of the bar's is open: the bar stays (it used to hide, and its menu with it, before a choice was made)
+        if self.last_move.elapsed() < BAR_FOR && ctx.memory(|m| m.any_popup_open()) {
+            self.last_move = Instant::now();
+        }
         self.dim_row_at = None;
         if full_key || (escape && self.full_screen) {
             self.full_screen = !self.full_screen && !escape;
@@ -3460,6 +3504,14 @@ impl eframe::App for App {
                 }
                 if in_here {
                     self.spyglass(ui, ctx, area);
+                } else if self.mirror_on {
+                    // the keyboard's own controls and its little screen, in the room at the FM-1's sides
+                    let r = fit(area);
+                    let left = Rect::from_min_max(area.min, egui::pos2(r.left(), area.bottom()));
+                    let right = Rect::from_min_max(egui::pos2(r.right(), area.top()), area.max);
+                    for a in controls::ui(ui, left, right) {
+                        self.control_asked(a);
+                    }
                 }
                 // Always a way back that doesn't need the bar, which hides itself.
                 if !self.mirror_on {

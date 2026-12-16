@@ -178,6 +178,8 @@ pub fn keyboard_first(names: &[String]) -> Option<String> {
 pub struct Keys {
     pub name: String,
     _input: MidiInputConnection<()>,
+    /// A Keystation's transport buttons, on a port of their own (shown, not passed on).
+    _transport: Option<MidiInputConnection<()>>,
 }
 
 impl Keys {
@@ -186,6 +188,8 @@ impl Keys {
         let mut input = MidiInput::new(APP_NAME).ok()?;
         input.ignore(Ignore::None); // clock goes through too
         let port = input.ports().into_iter().find(|p| input.port_name(p).is_ok_and(|n| n == name))?;
+        crate::controls::opened(name);
+        let show = ctx.clone();
         let (mut filter, mut parser) = (Filter::default(), Parser::default());
         // its name for the spyglass ("Keystation 49 MK3 (USB MIDI)" -> "Keystation 49 MK3")
         let keyboard = name.split(" (").next().unwrap_or(name).to_string();
@@ -194,6 +198,9 @@ impl Keys {
                 &port,
                 "FM-1 Big Screen keys",
                 move |_, bytes, _| {
+                    if crate::controls::NOW.lock().unwrap().as_mut().is_some_and(|c| c.feed(bytes, false)) {
+                        ctx.request_repaint();
+                    }
                     let pass = filter.pass(bytes, channel);
                     if pass.is_empty() {
                         return;
@@ -217,7 +224,16 @@ impl Keys {
                 (),
             )
             .ok()?;
-        Some(Keys { name: name.to_string(), _input: connection })
+        let transport = crate::controls::transport_of(name, &sources()).and_then(|t| {
+            let input = MidiInput::new(APP_NAME).ok()?;
+            let port = input.ports().into_iter().find(|p| input.port_name(p).is_ok_and(|n| n == t))?;
+            input.connect(&port, "FM-1 Big Screen transport", move |_, bytes, _| {
+                if crate::controls::NOW.lock().unwrap().as_mut().is_some_and(|c| c.feed(bytes, true)) {
+                    show.request_repaint();
+                }
+            }, ()).ok()
+        });
+        Some(Keys { name: name.to_string(), _input: connection, _transport: transport })
     }
 }
 

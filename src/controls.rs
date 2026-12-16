@@ -1,0 +1,405 @@
+//! The keyboard's own controls beside the FM-1's screen, in the empty room at its sides (the screen never shrinks):
+//! what's on the left of a Keystation 49 (volume, pitch, mod, transport), a MiniLab 3's knobs and sliders with what its
+//! little screen says, and for any other keyboard what it has sent so far. They follow the real ones, and can be dragged.
+//!
+//! The MiniLab doesn't send its little screen's text: what's written here is worked out from the knob, slider, pad or key
+//! touched, and from the program (Arturia / DAW) it says it's in.
+
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
+
+use eframe::egui::{self, vec2, Align2, Color32, FontId, Pos2, Rect, Sense, Stroke};
+
+use crate::i18n::{tr, trf};
+
+#[derive(Clone, Copy, PartialEq, Debug, Default)]
+pub enum Layout {
+    Keystation,
+    MiniLab,
+    #[default]
+    Other,
+}
+
+/// MiniLab 3: what its knobs 1..8 and sliders 1..4 send in its two own programs.
+const ARTURIA: ([u8; 8], [u8; 4]) = ([74, 71, 76, 77, 93, 18, 19, 16], [82, 83, 85, 17]);
+const DAW: ([u8; 8], [u8; 4]) = ([86, 87, 89, 90, 110, 111, 116, 117], [14, 15, 30, 31]);
+/// The transport, as Mackie Control notes: Rewind, Forward, Stop, Play, Record, then the arrows.
+const MACKIE: [(u8, &str); 9] = [(91, "<<"), (92, ">>"), (93, "Stop"), (94, "Play"), (95, "Rec"), (96, "Up"), (97, "Down"), (98, "Left"), (99, "Right")];
+/// The MiniLab's, with Shift and pads 4 to 8 in its DAW program.
+const ML_TRANSPORT: [(u8, &str); 5] = [(105, "Loop"), (106, "Stop"), (107, "Play"), (108, "Rec"), (109, "Tap")];
+
+/// What has been heard from the keyboard chosen in Keys.
+#[derive(Default)]
+pub struct Controls {
+    pub layout: Layout,
+    name: String,
+    /// Each controller's last value (none: not heard yet, so not known).
+    cc: std::collections::HashMap<u8, u8>,
+    /// -1..1
+    bend: f32,
+    /// "Arturia" or "DAW", once a MiniLab has said so.
+    mode: Option<&'static str>,
+    /// What was touched last: its name and its value.
+    pub head: String,
+    pub value: String,
+    at: Option<Instant>,
+    /// The transport button pressed last.
+    button: Option<(&'static str, Instant)>,
+}
+
+pub static NOW: Mutex<Option<Controls>> = Mutex::new(None);
+
+/// A MiniLab 3's keyboard port (not its DIN THRU, MCU/HUI or ALV ones).
+pub fn is_minilab(port: &str) -> bool {
+    let n = port.to_lowercase().replace(' ', "");
+    n.contains("minilab3") && !["thru", "mcu", "hui", "alv", "midiin"].iter().any(|o| n.contains(o))
+}
+
+/// A Keystation's second port, the one its transport buttons use.
+pub fn transport_of(port: &str, all: &[String]) -> Option<String> {
+    let base = port.split(" (").next()?;
+    (layout_of(port) == Layout::Keystation).then(|| all.iter().find(|n| n.starts_with(base) && n.to_lowercase().contains("transport")).cloned()).flatten()
+}
+
+pub fn layout_of(port: &str) -> Layout {
+    if is_minilab(port) {
+        Layout::MiniLab
+    } else if port.to_lowercase().contains("keystation") {
+        Layout::Keystation
+    } else {
+        Layout::Other
+    }
+}
+
+/// Which keyboard to open: a MiniLab 3 plugged in is taken by itself, unless another was picked while it was there
+/// (`declined`); else the one chosen ("" any, "-" none).
+pub fn wanted(choice: &str, declined: bool, sources: &[String]) -> Option<String> {
+    if !declined {
+        if let Some(m) = sources.iter().find(|n| is_minilab(n)) {
+            return Some(m.clone());
+        }
+    }
+    match choice {
+        "-" => None,
+        "" => crate::keys::keyboard_first(sources),
+        name => sources.iter().find(|n| *n == name).cloned(),
+    }
+}
+
+/// A keyboard was opened.
+pub fn opened(port: &str) {
+    *NOW.lock().unwrap() = Some(Controls::new(port));
+}
+
+pub fn closed() {
+    *NOW.lock().unwrap() = None;
+}
+
+impl Controls {
+    pub fn new(port: &str) -> Controls {
+        Controls { layout: layout_of(port), name: port.split(" (").next().unwrap_or(port).trim_end_matches(" MIDI").replace("Minilab3", "MiniLab 3"), ..Default::default() }
+    }
+
+    fn say(&mut self, head: String, value: String) {
+        (self.head, self.value, self.at) = (head, value, Some(Instant::now()));
+    }
+
+    /// One MIDI message from the keyboard, as it came (`transport`: from its transport port). True if it's something to show.
+    pub fn feed(&mut self, m: &[u8], transport: bool) -> bool {
+        // MiniLab 3: "program chosen" (Shift + pad 3): 1 Arturia, 2 DAW
+        if let [0xF0, 0x00, 0x20, 0x6B, 0x7F, 0x42, 0x02, 0x00, 0x40, 0x62, p, ..] = *m {
+            self.mode = match p { 1 => Some("Arturia"), 2 => Some("DAW"), _ => None };
+            if let Some(mode) = self.mode {
+                self.say(tr("Program").into(), mode.into());
+            }
+            return true;
+        }
+        let [s, a, b] = *m else { return false };
+        match s & 0xF0 {
+            0x90 if transport => {
+                let Some(&(_, name)) = MACKIE.iter().find(|t| t.0 == a) else { return false };
+                if b > 0 {
+                    self.press(name);
+                }
+            }
+            0x90 if b > 0 => {
+                if self.layout == Layout::MiniLab && s & 15 == 9 && (36..52).contains(&a) {
+                    let n = a - 36;
+                    self.say(trf("Pad {}", &[&format!("{}{}", n % 8 + 1, if n > 7 { " B" } else { "" })]), b.to_string());
+                } else {
+                    self.say(crate::chord::note_name(a), b.to_string());
+                }
+            }
+            0xB0 => self.controller(a, b),
+            0xE0 => {
+                self.bend = ((a as i32 | (b as i32) << 7) - 8192) as f32 / 8192.0;
+                self.say(tr("Pitch").into(), format!("{:+}", (self.bend * 100.0).round() as i32));
+            }
+            _ => return false,
+        }
+        true
+    }
+
+    fn press(&mut self, name: &'static str) {
+        self.button = Some((name, Instant::now()));
+        self.say(tr(name).into(), String::new());
+    }
+
+    fn controller(&mut self, cc: u8, v: u8) {
+        self.cc.insert(cc, v);
+        if self.layout == Layout::MiniLab {
+            for (mode, (knobs, faders)) in [("Arturia", ARTURIA), ("DAW", DAW)] {
+                let knob = knobs.iter().position(|&c| c == cc).map(|i| trf("Knob {}", &[&(i + 1)]));
+                if let Some(head) = knob.or_else(|| faders.iter().position(|&c| c == cc).map(|i| trf("Slider {}", &[&(i + 1)]))) {
+                    self.mode = Some(mode); // (only that program sends it)
+                    return self.say(head, v.to_string());
+                }
+            }
+            if let Some(&(_, name)) = ML_TRANSPORT.iter().find(|t| t.0 == cc) {
+                if v > 0 {
+                    self.press(name);
+                }
+                return;
+            }
+            if matches!(cc, 28 | 114) {
+                return self.say(tr("Main knob").into(), if v > 64 { "+".into() } else { "-".into() });
+            }
+            if matches!(cc, 115 | 118) {
+                return if v > 0 { self.say(tr("Main knob").into(), tr("Pressed").into()) };
+            }
+        }
+        let head = match cc {
+            1 => tr("Mod").to_string(),
+            7 => tr("Volume").to_string(),
+            64 => tr("Pedal").to_string(),
+            _ => format!("CC {cc}"),
+        };
+        self.say(head, v.to_string());
+    }
+
+    fn knobs(&self) -> ([u8; 8], [u8; 4]) {
+        if self.mode == Some("DAW") { DAW } else { ARTURIA }
+    }
+
+    fn value(&self, cc: u8) -> Option<f32> {
+        self.cc.get(&cc).map(|&v| v as f32 / 127.0)
+    }
+}
+
+const YELLOW: Color32 = Color32::from_rgb(255, 210, 31);
+const DIM: Color32 = Color32::from_gray(120);
+/// Narrower than this, the room beside the screen is left empty.
+pub const ROOM: f32 = 120.0;
+const FRESH: Duration = Duration::from_millis(1500);
+
+/// A dial; dragged (up or right), its new value.
+fn dial(ui: &mut egui::Ui, c: Pos2, r: f32, label: &str, v: Option<f32>, id: u8) -> Option<f32> {
+    let resp = ui.interact(Rect::from_center_size(c, vec2(r * 2.3, r * 2.3)), ui.id().with(("control", id)), Sense::drag());
+    let d = resp.drag_delta().x - resp.drag_delta().y;
+    let p = ui.painter();
+    p.circle_filled(c, r, Color32::from_gray(if resp.hovered() || resp.dragged() { 75 } else { 50 }));
+    p.circle_stroke(c, r, Stroke::new(2.0_f32, if v.is_some() { YELLOW } else { Color32::from_gray(90) }));
+    if let Some(v) = v {
+        let a = (v - 0.5) * 270f32.to_radians() - std::f32::consts::FRAC_PI_2;
+        p.line_segment([c, c + vec2(a.cos(), a.sin()) * r * 0.85], Stroke::new((r * 0.2).max(3.0), YELLOW));
+    }
+    p.text(c + vec2(0.0, r + 3.0), Align2::CENTER_TOP, label, FontId::proportional(15.0), Color32::from_gray(200));
+    (d != 0.0).then(|| (v.unwrap_or(0.5) + d / 150.0).clamp(0.0, 1.0))
+}
+
+/// An upright slider (or a wheel: `centre`, 0..1 with its rest at 0.5); dragged or clicked, its new value; and whether it was let go.
+fn slider(ui: &mut egui::Ui, r: Rect, label: &str, v: Option<f32>, centre: bool, id: u8) -> (Option<f32>, bool) {
+    let resp = ui.interact(r.expand2(vec2(8.0, 4.0)), ui.id().with(("control", id)), Sense::click_and_drag());
+    let set = resp.interact_pointer_pos().filter(|_| resp.dragged() || resp.clicked()).map(|q| ((r.bottom() - q.y) / r.height()).clamp(0.0, 1.0));
+    let p = ui.painter();
+    let w = if centre { r.width() * 0.8 } else { 10.0 };
+    let rail = Rect::from_center_size(r.center(), vec2(w, r.height()));
+    p.rect_filled(rail, 6.0, Color32::from_gray(45));
+    let at = v.unwrap_or(0.5);
+    let y = r.bottom() - 8.0 - at * (r.height() - 16.0);
+    let on = if v.is_some() { YELLOW } else { DIM };
+    if v.is_some() && !centre {
+        p.rect_filled(Rect::from_min_max(egui::pos2(rail.left(), y), rail.right_bottom()), 6.0, YELLOW.gamma_multiply(0.5));
+    }
+    p.rect_filled(Rect::from_center_size(egui::pos2(r.center().x, y), vec2(r.width(), 14.0)), 5.0, if resp.hovered() || resp.dragged() { Color32::WHITE } else { on });
+    p.text(egui::pos2(r.center().x, r.bottom() + 5.0), Align2::CENTER_TOP, label, FontId::proportional(16.0), Color32::from_gray(200));
+    (set, resp.drag_stopped() || resp.clicked())
+}
+
+/// What the keyboard's panel asks of the app.
+pub enum Ask {
+    /// A MIDI message for the FM-1, as if the keyboard had sent it.
+    Send([u8; 3]),
+    Play,
+    Stop,
+    Record,
+}
+
+/// The controls in `left` and the little screen in `right`, the rooms at the sides of the FM-1's screen.
+pub fn ui(ui: &mut egui::Ui, left: Rect, right: Rect) -> Vec<Ask> {
+    let mut ask = Vec::new();
+    let mut lock = NOW.lock().unwrap();
+    let Some(k) = lock.as_mut() else { return ask };
+    if left.width() >= ROOM {
+        let a = left.shrink2(vec2(10.0, 10.0));
+        let p = ui.painter().clone();
+        p.text(a.center_top(), Align2::CENTER_TOP, &k.name, FontId::proportional(17.0), Color32::from_gray(170));
+        let a = Rect::from_min_max(a.min + vec2(0.0, 30.0), a.max);
+        match k.layout {
+            Layout::MiniLab => minilab(ui, k, a, &mut ask),
+            _ => wheels(ui, k, a, &mut ask),
+        }
+    }
+    if right.width() >= ROOM {
+        little_screen(ui, k, right);
+    }
+    // a button's light goes out by itself
+    if k.button.is_some_and(|(_, t)| t.elapsed() < FRESH) || k.at.is_some_and(|t| t.elapsed() < FRESH) {
+        ui.ctx().request_repaint_after(Duration::from_millis(150));
+    }
+    ask
+}
+
+fn minilab(ui: &mut egui::Ui, k: &mut Controls, a: Rect, ask: &mut Vec<Ask>) {
+    let (knobs, faders) = k.knobs();
+    let r = (a.width() / 4.0 / 2.5).min(a.height() / 14.0).clamp(12.0, 34.0);
+    for (i, &cc) in knobs.iter().enumerate() {
+        let c = egui::pos2(a.left() + a.width() * (0.5 + (i % 4) as f32) / 4.0, a.top() + r + (i / 4) as f32 * (r * 2.0 + 28.0));
+        if let Some(v) = dial(ui, c, r, &(i + 1).to_string(), k.value(cc), cc) {
+            set(k, cc, v, ask);
+        }
+    }
+    let top = a.top() + 2.0 * (r * 2.0 + 28.0) + 14.0;
+    let h = (a.bottom() - top - 30.0).clamp(40.0, 170.0);
+    for (i, &cc) in faders.iter().enumerate() {
+        let x = a.left() + a.width() * (0.5 + i as f32) / 4.0;
+        let at = Rect::from_center_size(egui::pos2(x, top + h / 2.0), vec2((a.width() / 4.0 - 10.0).min(40.0), h));
+        if let (Some(v), _) = slider(ui, at, &(i + 1).to_string(), k.value(cc), false, cc) {
+            set(k, cc, v, ask);
+        }
+    }
+}
+
+/// A controller moved here with the mouse: shown, and sent.
+fn set(k: &mut Controls, cc: u8, v: f32, ask: &mut Vec<Ask>) {
+    let v = (v * 127.0).round() as u8;
+    if k.cc.get(&cc) != Some(&v) {
+        k.controller(cc, v);
+        ask.push(Ask::Send([0xB0, cc, v]));
+    }
+}
+
+/// The left end of a Keystation: the volume slider, the two wheels, and its transport buttons under them.
+fn wheels(ui: &mut egui::Ui, k: &mut Controls, a: Rect, ask: &mut Vec<Ask>) {
+    let buttons = k.layout == Layout::Keystation;
+    let h = (a.height() - if buttons { 190.0 } else { 40.0 }).clamp(50.0, 260.0);
+    let at = |i: usize| Rect::from_center_size(egui::pos2(a.left() + a.width() * (0.5 + i as f32) / 3.0, a.top() + h / 2.0), vec2((a.width() / 3.0 - 12.0).min(44.0), h));
+    if let (Some(v), _) = slider(ui, at(0), tr("Volume"), k.value(7), false, 7) {
+        set(k, 7, v, ask);
+    }
+    let (v, gone) = slider(ui, at(1), tr("Pitch"), Some((k.bend + 1.0) / 2.0), true, 200);
+    if let Some(v) = if gone { Some(0.5) } else { v } { // (let go, it springs back)
+        let w = (v * 16383.0).round() as u16;
+        let m = [0xE0, (w & 127) as u8, (w >> 7) as u8];
+        k.feed(&m, false);
+        ask.push(Ask::Send(m));
+    }
+    if let (Some(v), _) = slider(ui, at(2), tr("Mod"), k.value(1), true, 1) {
+        set(k, 1, v, ask);
+    }
+    if !buttons {
+        return;
+    }
+    let top = a.top() + h + 40.0;
+    let lit = k.button.filter(|(_, t)| t.elapsed() < FRESH).map(|(n, _)| n);
+    let w = (a.width() - 12.0) / 3.0;
+    for (i, name) in ["Stop", "Play", "Rec"].into_iter().enumerate() {
+        let r = Rect::from_min_size(egui::pos2(a.left() + i as f32 * (w + 6.0), top), vec2(w, 46.0));
+        let b = egui::Button::new(egui::RichText::new(tr(name)).size(15.0).color(if lit == Some(name) { Color32::BLACK } else { Color32::WHITE }))
+            .wrap_mode(egui::TextWrapMode::Extend)
+            .fill(if lit == Some(name) { YELLOW } else { Color32::from_gray(55) });
+        let r = r.expand(1.0);
+        if ui.scope(|ui| { ui.spacing_mut().button_padding.x = 2.0; ui.put(r, b) }).inner.clicked() {
+            k.press(name);
+            ask.push(match name { "Stop" => Ask::Stop, "Play" => Ask::Play, _ => Ask::Record });
+        }
+    }
+}
+
+/// What the keyboard's little screen says, big: the control touched last, and its value.
+fn little_screen(ui: &egui::Ui, k: &Controls, right: Rect) {
+    let w = (right.width() - 20.0).min(300.0);
+    let r = Rect::from_center_size(right.center(), vec2(w, (w * 0.95).min(right.height() - 10.0)));
+    let p = ui.painter();
+    let fresh = k.at.is_some_and(|t| t.elapsed() < FRESH);
+    p.rect_filled(r, 12.0, Color32::from_gray(12));
+    p.rect_stroke(r, 12.0, Stroke::new(3.0_f32, if fresh { YELLOW } else { Color32::from_gray(90) }), egui::StrokeKind::Inside);
+    // as big as fits
+    let text = |at: Pos2, s: &str, size: f32, c: Color32| {
+        let g = p.layout_no_wrap(s.to_string(), FontId::proportional(size), c);
+        let size = size * ((w - 20.0) / g.size().x).min(1.0);
+        p.text(at, Align2::CENTER_CENTER, s, FontId::proportional(size), c);
+    };
+    let c = r.center();
+    if let Some(m) = k.mode {
+        text(c - vec2(0.0, r.height() * 0.36), m, w * 0.11, Color32::from_gray(170));
+    }
+    if k.at.is_none() {
+        text(c, &k.name, w * 0.15, Color32::WHITE);
+        text(c + vec2(0.0, r.height() * 0.25), tr("Ready"), w * 0.13, YELLOW);
+    } else if k.value.is_empty() {
+        text(c, &k.head, w * 0.26, YELLOW);
+    } else {
+        text(c - vec2(0.0, r.height() * 0.12), &k.head, w * 0.18, YELLOW);
+        text(c + vec2(0.0, r.height() * 0.2), &k.value, w * 0.36, Color32::WHITE);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn ports() -> Vec<String> {
+        ["IAC Driver Bus 1", "AIR 192 6", "Minilab3 MIDI", "Minilab3 DIN THRU", "Minilab3 MCU/HUI", "Minilab3 ALV", "Keystation 49 MK3 (USB MIDI)", "Keystation 49 MK3 (Transport)"].map(String::from).to_vec()
+    }
+
+    #[test]
+    fn a_minilab_is_taken_by_itself_unless_another_was_picked() {
+        let ks = "Keystation 49 MK3 (USB MIDI)";
+        assert_eq!(wanted(ks, false, &ports()).as_deref(), Some("Minilab3 MIDI"));
+        assert_eq!(wanted(ks, true, &ports()).as_deref(), Some(ks));
+        assert_eq!(wanted("-", true, &ports()), None);
+        let without: Vec<String> = ports().into_iter().filter(|n| !n.contains("Minilab3")).collect();
+        assert_eq!(wanted(ks, false, &without).as_deref(), Some(ks)); // unplugged: back to the one chosen
+        assert_eq!(transport_of(ks, &ports()).as_deref(), Some("Keystation 49 MK3 (Transport)"));
+        assert_eq!(transport_of("Minilab3 MIDI", &ports()), None);
+    }
+
+    #[test]
+    fn the_minilabs_little_screen() {
+        let mut k = Controls::new("Minilab3 MIDI");
+        assert!(k.feed(&[0xB0, 74, 100], false));
+        assert_eq!((k.head.as_str(), k.value.as_str(), k.mode), ("Knob 1", "100", Some("Arturia")));
+        k.feed(&[0xF0, 0x00, 0x20, 0x6B, 0x7F, 0x42, 0x02, 0x00, 0x40, 0x62, 0x02, 0xF7], false);
+        assert_eq!((k.head.as_str(), k.value.as_str()), ("Program", "DAW"));
+        k.feed(&[0xB0, 31, 5], false);
+        assert_eq!((k.head.as_str(), k.value.as_str()), ("Slider 4", "5"));
+        k.feed(&[0x99, 45, 90], false);
+        assert_eq!((k.head.as_str(), k.value.as_str()), ("Pad 2 B", "90"));
+        k.feed(&[0x90, 60, 80], false);
+        assert_eq!((k.head.as_str(), k.value.as_str()), ("C4", "80"));
+    }
+
+    #[test]
+    fn the_keystations_left_end() {
+        let mut k = Controls::new("Keystation 49 MK3 (USB MIDI)");
+        assert_eq!(k.name, "Keystation 49 MK3");
+        k.feed(&[0xBC, 7, 127], false);
+        assert_eq!((k.head.as_str(), k.value(7)), ("Volume", Some(1.0)));
+        k.feed(&[0xE0, 0, 64], false);
+        assert_eq!((k.bend, k.value.as_str()), (0.0, "+0"));
+        assert!(k.feed(&[0x90, 94, 127], true));
+        assert_eq!(k.button.unwrap().0, "Play");
+        assert!(!k.feed(&[0xF8], false)); // clock: nothing to show
+    }
+}

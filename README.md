@@ -285,6 +285,10 @@ If M-Upgrade says "invalid device information", unplug other MIDI gear such as a
 - When a newer Big Screen firmware comes with a new FM-1 Big Screen, a button offers to update the FM-1.
   Bluetooth needs the Big Screen build from FM-1 Big Screen 1.2 or later: an older one sends its screen
   over USB only.
+- **Your keyboard's own controls, beside the FM-1's screen** (1.3.59): a **MiniLab 3** is taken by itself when it's
+  plugged in (pick another keyboard and it stays off until it's plugged in again), with its 8 knobs and 4 sliders on the
+  left and, on the right, big, what was touched last and its value, as on its little screen. A **Keystation** shows its
+  volume slider, pitch and mod wheels, and Stop / Play / Rec for the FM-1. They follow the real ones, and can be dragged.
 - **Keys**: a keyboard plugged into the computer plays the FM-1 through FM-1 Big Screen. It's picked by
   itself (a keyboard first, not an audio interface's MIDI port); choose another (or **None**) in the
   Keys menu. **Send on** picks the channel: **channel 1** by default, where the FM-1 listens (a keyboard
