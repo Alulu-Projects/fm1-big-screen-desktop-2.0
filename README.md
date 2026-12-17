@@ -289,6 +289,8 @@ If M-Upgrade says "invalid device information", unplug other MIDI gear such as a
   plugged in (pick another keyboard and it stays off until it's plugged in again), with its 8 knobs and 4 sliders on the
   left and, on the right, big, what was touched last and its value, as on its little screen. A **Keystation** shows its
   volume slider, pitch and mod wheels, and Stop / Play / Rec for the FM-1. They follow the real ones, and can be dragged.
+  Watch it: [Your MIDI Keyboard's Knobs Beside the Screen](https://youtu.be/t82dDfEfYfU) (2:13), or the
+  [44-second Short](https://youtube.com/shorts/f-JgMmpTZGg).
 - **Keys**: a keyboard plugged into the computer plays the FM-1 through FM-1 Big Screen. It's picked by
   itself (a keyboard first, not an audio interface's MIDI port); choose another (or **None**) in the
   Keys menu. **Send on** picks the channel: **channel 1** by default, where the FM-1 listens (a keyboard
