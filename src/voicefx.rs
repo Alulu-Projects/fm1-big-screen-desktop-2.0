@@ -15,6 +15,8 @@ use std::sync::{Arc, Mutex};
 pub static ON: AtomicBool = AtomicBool::new(false);
 /// How loud the voice comes out, percent (the app's slider; remembered).
 pub static LEVEL: AtomicU32 = AtomicU32::new(100);
+/// The microphone picked by name in the app (the Lab's Sing menu); empty: FM1_VOICE_INPUT or the default.
+pub static PICK: Mutex<String> = Mutex::new(String::new());
 /// The last ~50 ms's loudest sample, x1000 (the app's meter).
 pub static METER: AtomicU32 = AtomicU32::new(0);
 
@@ -246,11 +248,17 @@ pub struct Voice {
     pub mic: String,
 }
 
-/// The microphone to use: FM1_VOICE_INPUT (part of its name) if set, else the computer's default input, but never
+/// The microphone to use: the one PICKed, else FM1_VOICE_INPUT (part of its name) if set, else the computer's default input, but never
 /// the FM-1's own USB sound.
 fn mic() -> Option<cpal::Device> {
     let host = cpal::default_host();
     let is_fm1 = |n: &str| { let n = n.to_lowercase(); n.contains("fm-1") || n.contains("fm1") || n.contains("felucca") || n.contains("m-vave") };
+    let picked = PICK.lock().map(|p| p.clone()).unwrap_or_default();
+    if !picked.is_empty() {
+        if let Some(d) = host.input_devices().ok()?.find(|d| d.name().is_ok_and(|n| n == picked)) {
+            return Some(d);
+        }
+    }
     if let Ok(want) = std::env::var("FM1_VOICE_INPUT") {
         let want = want.to_lowercase();
         if let Some(d) = host.input_devices().ok()?.find(|d| d.name().is_ok_and(|n| n.to_lowercase().contains(&want))) {
