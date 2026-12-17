@@ -37,7 +37,7 @@ pub struct Controls {
     cc: std::collections::HashMap<u8, u8>,
     /// -1..1
     bend: f32,
-    /// "Arturia" or "DAW", once a MiniLab has said so.
+    /// A MiniLab's program, "Arturia" or "DAW".
     mode: Option<&'static str>,
     /// What was touched last: its name and its value.
     pub head: String,
@@ -97,7 +97,10 @@ pub fn closed() {
 
 impl Controls {
     pub fn new(port: &str) -> Controls {
-        Controls { layout: layout_of(port), name: port.split(" (").next().unwrap_or(port).trim_end_matches(" MIDI").replace("Minilab3", "MiniLab 3"), ..Default::default() }
+        let layout = layout_of(port);
+        // (a MiniLab's normal program, until a knob, a slider or a change of program says it's in the other)
+        let mode = (layout == Layout::MiniLab).then_some("Arturia");
+        Controls { layout, mode, name: port.split(" (").next().unwrap_or(port).trim_end_matches(" MIDI").replace("Minilab3", "MiniLab 3"), ..Default::default() }
     }
 
     fn say(&mut self, head: String, value: String) {
@@ -342,7 +345,7 @@ fn little_screen(ui: &egui::Ui, k: &Controls, right: Rect) {
     };
     let c = r.center();
     if let Some(m) = k.mode {
-        text(c - vec2(0.0, r.height() * 0.36), m, w * 0.11, Color32::from_gray(170));
+        text(c - vec2(0.0, r.height() * 0.34), m, w * 0.17, Color32::WHITE);
     }
     if k.at.is_none() {
         text(c, &k.name, w * 0.15, Color32::WHITE);
@@ -350,8 +353,8 @@ fn little_screen(ui: &egui::Ui, k: &Controls, right: Rect) {
     } else if k.value.is_empty() {
         text(c, &k.head, w * 0.26, YELLOW);
     } else {
-        text(c - vec2(0.0, r.height() * 0.12), &k.head, w * 0.18, YELLOW);
-        text(c + vec2(0.0, r.height() * 0.2), &k.value, w * 0.36, Color32::WHITE);
+        text(c - vec2(0.0, r.height() * 0.08), &k.head, w * 0.18, YELLOW);
+        text(c + vec2(0.0, r.height() * 0.23), &k.value, w * 0.36, Color32::WHITE);
     }
 }
 
@@ -378,6 +381,7 @@ mod tests {
     #[test]
     fn the_minilabs_little_screen() {
         let mut k = Controls::new("Minilab3 MIDI");
+        assert_eq!(k.mode, Some("Arturia")); // there from the start
         assert!(k.feed(&[0xB0, 74, 100], false));
         assert_eq!((k.head.as_str(), k.value.as_str(), k.mode), ("Knob 1", "100", Some("Arturia")));
         k.feed(&[0xF0, 0x00, 0x20, 0x6B, 0x7F, 0x42, 0x02, 0x00, 0x40, 0x62, 0x02, 0xF7], false);
