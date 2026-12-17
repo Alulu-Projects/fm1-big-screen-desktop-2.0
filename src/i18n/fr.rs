@@ -327,4 +327,13 @@ pub const T: &[(&str, &str)] = &[
     ("SEQ: step sequencer", "SEQ : séquenceur pas à pas"),
     ("PLAY: start or stop", "PLAY : lancer ou arrêter"),
     ("REC: record", "REC : enregistrer"),
+    ("Sweeten Voice", "Embellir la voix"),
+    ("Sweeten Voice off", "Embellir la voix désactivé"),
+    ("Sweeten Voice on: sing into your microphone. Use headphones so the speakers don't feed back", "Embellir la voix activé : chante dans le micro. Utilise un casque pour éviter le larsen"),
+    ("Sweeten Voice: your microphone cleaned and polished, out of this computer's sound. Removes hiss and rumble, evens loud and soft, tames sharp S sounds and harsh ringing, adds warmth and air. Use headphones. Key: W", "Embellir la voix : ton micro nettoyé et poli, sur le son de cet ordinateur. Enlève le souffle et le grondement, égalise fort et doux, adoucit les S sifflants et les résonances dures, ajoute chaleur et air. Utilise un casque. Touche : W"),
+    ("How loud your voice is coming out", "Le volume de ta voix en sortie"),
+    ("How loud your voice is", "Le volume de ta voix"),
+    ("No microphone found on this computer", "Aucun micro trouvé sur cet ordinateur"),
+    ("Can't open the microphone", "Impossible d'ouvrir le micro"),
+    ("Can't open the microphone (is it allowed in System Settings, Privacy, Microphone?)", "Impossible d'ouvrir le micro (est-il autorisé dans Réglages Système, Confidentialité, Micro ?)"),
 ];

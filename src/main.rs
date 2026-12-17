@@ -33,6 +33,7 @@ mod shuttle;
 mod screen;
 mod smooth;
 mod sweeten;
+mod voicefx;
 mod tour;
 mod macros;
 mod speak;
@@ -538,6 +539,8 @@ struct App {
     sh_toast: Option<(String, Instant)>,
     /// Double (double.rs): the FM-1's sound double-tracked, while kept.
     double: Option<double::Double>,
+    /// Sweeten Voice (voicefx.rs): the microphone cleaned and polished, out of this computer's sound, while kept.
+    voice: Option<voicefx::Voice>,
     /// The spyglass's other sources: every MIDI input (listen.rs), and notes heard in the FM-1's sound (pitch.rs).
     listen: listen::Listen,
     /// Learn this firmware (tour.rs): the tour running, if one is.
@@ -709,6 +712,7 @@ impl App {
             sh_presses: shuttle::Presses::default(),
             sh_toast: None,
             double: None,
+            voice: None,
             listen: listen::Listen::default(),
             tour: None,
             speaker: speak::Speaker::default(),
@@ -728,6 +732,7 @@ impl App {
             sh_speak: saved["voice"].as_bool().unwrap_or(false),   // the Voice button: off until turned on
             double_set: {
                 // the Double sliders, as left last time
+                if let Some(v) = saved["voice_level"].as_u64() { voicefx::LEVEL.store(v.min(150) as u32, std::sync::atomic::Ordering::Relaxed); } // Sweeten Voice's level
                 let v: Vec<u32> = saved["double_sliders"].as_array().map(|a| a.iter().filter_map(|x| x.as_u64().map(|x| x as u32)).collect()).unwrap_or_default();
                 let v = if v.len() == 4 { v } else { double::DEFAULTS.to_vec() };
                 for (s, x) in [&double::DELAY, &double::DRIFT, &double::LEVEL, &double::WIDTH].iter().zip(v) {
@@ -922,7 +927,7 @@ impl App {
     fn store(&self) {
         let Some(path) = settings_path() else { return };
         let _ = std::fs::create_dir_all(path.parent().unwrap());
-        let mut s = json!({ "look": self.look.key(), "screen_bright": self.screen_bright, "match_fm1": self.match_fm1, "keys": self.keys_choice, "keys_channel": self.keys_channel, "minilab_declined": self.minilab_declined, "spyglass": self.glass_on, "mirror": self.mirror_on, "smooth": self.smooth_on, "spyglass_float": self.glass_float, "mellotron": self.mellotron_sound, "fm1_with_mellotron": self.fm1_with_mellotron, "sweeten": self.sweeten, "knobs": self.knobs_on, "lights": self.lights_on && !self.lights_auto, "flavor": lookout::TUNING.load(std::sync::atomic::Ordering::Relaxed), "rich_pick": *rich::PICK.lock().unwrap(), "last_firmware": self.last_firmware, "side_by_side": self.side_by_side, "fm1_port": self.port, "locked": self.locked, "language": i18n::choice(), "voice": self.sh_speak, "speak": self.speaker.on, "double_sliders": [double::DELAY.load(std::sync::atomic::Ordering::Relaxed), double::DRIFT.load(std::sync::atomic::Ordering::Relaxed), double::LEVEL.load(std::sync::atomic::Ordering::Relaxed), double::WIDTH.load(std::sync::atomic::Ordering::Relaxed)] });
+        let mut s = json!({ "look": self.look.key(), "screen_bright": self.screen_bright, "match_fm1": self.match_fm1, "keys": self.keys_choice, "keys_channel": self.keys_channel, "minilab_declined": self.minilab_declined, "spyglass": self.glass_on, "mirror": self.mirror_on, "smooth": self.smooth_on, "spyglass_float": self.glass_float, "mellotron": self.mellotron_sound, "fm1_with_mellotron": self.fm1_with_mellotron, "sweeten": self.sweeten, "knobs": self.knobs_on, "lights": self.lights_on && !self.lights_auto, "flavor": lookout::TUNING.load(std::sync::atomic::Ordering::Relaxed), "rich_pick": *rich::PICK.lock().unwrap(), "last_firmware": self.last_firmware, "side_by_side": self.side_by_side, "fm1_port": self.port, "locked": self.locked, "language": i18n::choice(), "voice": self.sh_speak, "speak": self.speaker.on, "voice_level": voicefx::LEVEL.load(std::sync::atomic::Ordering::Relaxed), "double_sliders": [double::DELAY.load(std::sync::atomic::Ordering::Relaxed), double::DRIFT.load(std::sync::atomic::Ordering::Relaxed), double::LEVEL.load(std::sync::atomic::Ordering::Relaxed), double::WIDTH.load(std::sync::atomic::Ordering::Relaxed)] });
         #[cfg(feature = "debugger")]
         {
             s["debugger_dark"] = json!(debugui::is_dark());
@@ -1263,6 +1268,22 @@ impl App {
             }
         }
         ctx.request_repaint_after(Duration::from_millis(50));
+    }
+
+    /// Sweeten Voice (voicefx.rs) on or off: the button, or the W key.
+    fn toggle_sweet_voice(&mut self) {
+        if self.voice.take().is_some() {
+            self.sh_say(tr("Sweeten Voice off").into(), "Sweeten Voice off");
+        } else {
+            match voicefx::Voice::start() {
+                Ok(v) => {
+                    let mic = v.mic.clone();
+                    self.voice = Some(v);
+                    self.sh_say(format!("{} ({mic})", tr("Sweeten Voice on: sing into your microphone. Use headphones so the speakers don't feed back")), "Sweeten Voice on. Use headphones.");
+                }
+                Err(why) => self.sh_say(tr(why).into(), why),
+            }
+        }
     }
 
     /// Double (double.rs) on or off: the button, or the D key.
@@ -2574,6 +2595,25 @@ impl App {
             if self.double.is_some() && ui.button(tr("Sliders")).on_hover_text(tr("Double's sliders: Delay, Drift, Level, Width")).clicked() {
                 self.double_view = true;
             }
+            if ui.selectable_label(self.voice.is_some(), tr("Sweeten Voice"))
+                .on_hover_text(tr("Sweeten Voice: your microphone cleaned and polished, out of this computer's sound. Removes hiss and rumble, evens loud and soft, tames sharp S sounds and harsh ringing, adds warmth and air. Use headphones. Key: W"))
+                .clicked() {
+                self.toggle_sweet_voice();
+            }
+            if self.voice.is_some() {
+                let mut lv = voicefx::LEVEL.load(std::sync::atomic::Ordering::Relaxed) as f32;
+                let meter = (voicefx::METER.load(std::sync::atomic::Ordering::Relaxed) as f32 / 1000.0).min(1.0);
+                ui.add(egui::ProgressBar::new(meter).desired_width(40.0)).on_hover_text(tr("How loud your voice is coming out"));
+                ui.spacing_mut().slider_width = 70.0;
+                let r = ui.add(egui::Slider::new(&mut lv, 0.0..=150.0).suffix("%").max_decimals(0)).on_hover_text(tr("How loud your voice is"));
+                if r.changed() {
+                    voicefx::LEVEL.store(lv.round() as u32, std::sync::atomic::Ordering::Relaxed);
+                }
+                if r.drag_stopped() || (r.changed() && !r.dragged()) {
+                    self.store();
+                }
+                ui.ctx().request_repaint_after(Duration::from_millis(60));
+            }
             if ui.selectable_label(self.speaker.on, tr("Speak"))
                 .on_hover_text(tr("Speak the screen: the words on the FM-1's screen read out loud as they change (through VoiceOver when it's on). For blind and low-vision players. Key: V. R reads the whole screen again"))
                 .clicked() {
@@ -3310,6 +3350,9 @@ impl eframe::App for App {
                 i.key_pressed(egui::Key::L),
             )
         });
+        if ctx.input(|i| i.key_pressed(egui::Key::W)) {
+            self.toggle_sweet_voice();
+        }
         if ctx.input(|i| i.key_pressed(egui::Key::K)) {
             self.macros_open = !self.macros_open;
         }
