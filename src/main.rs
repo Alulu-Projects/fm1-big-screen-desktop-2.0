@@ -240,6 +240,8 @@ struct Shared {
     v2: bigscreen2::Viewer,
     /// Key Lights: the FM-1's lit keys and buttons, when its firmware sends them (knobs.rs).
     lights: Option<knobs::Lights>,
+    /// When its PLAY button was last seen lit: it blinks on each beat while it plays.
+    play_lit: Option<Instant>,
     /// When this link's screen first came: a screen with no Key Lights a few seconds later is the older, screen-only
     /// Big Screen (stale: its new version has Big Knobs and Key Lights).
     screen_since: Option<Instant>,
@@ -1642,7 +1644,8 @@ impl App {
     fn control_asked(&self, a: controls::Ask) {
         const PLAY: u8 = 12;
         const REC: u8 = 13;
-        let playing = self.shared.lock().unwrap().lights.is_some_and(|l| l.btns & (1 << PLAY) != 0);
+        // PLAY starts and stops, and blinks on each beat while it plays (2.5 s: down to 24 BPM)
+        let playing = self.shared.lock().unwrap().play_lit.is_some_and(|t| t.elapsed() < Duration::from_millis(2500));
         match a {
             controls::Ask::Send(mut m) => {
                 m[0] |= self.keys_channel.saturating_sub(1);
@@ -1650,8 +1653,14 @@ impl App {
                     let _ = o.lock().unwrap().send(&m);
                 }
             }
-            controls::Ask::Play if !playing => self.tap(PLAY),
-            controls::Ask::Stop if playing => self.tap(PLAY), // (PLAY starts and stops)
+            controls::Ask::Play if !playing => {
+                self.shared.lock().unwrap().play_lit = Some(Instant::now());
+                self.tap(PLAY);
+            }
+            controls::Ask::Stop if playing => {
+                self.shared.lock().unwrap().play_lit = None;
+                self.tap(PLAY);
+            }
             controls::Ask::Record => self.tap(REC),
             _ => {}
         }
@@ -2894,6 +2903,9 @@ fn open(name: &str, shared: Arc<Mutex<Shared>>, played: Arc<Mutex<keys::Played>>
                     ctx.request_repaint();
                 }
                 if let Some(l) = knobs::lights(m) {
+                    if l.btns & (1 << 12) != 0 {
+                        s.play_lit = Some(Instant::now());
+                    }
                     if s.lights != Some(l) {
                         s.lights = Some(l);
                         ctx.request_repaint();
@@ -2950,6 +2962,9 @@ fn open(name: &str, shared: Arc<Mutex<Shared>>, played: Arc<Mutex<keys::Played>>
                         fb_in.active.store(true, std::sync::atomic::Ordering::Relaxed);
                     }
                     fm1base::Got::Lights(l) => {
+                        if l.btns & (1 << 12) != 0 {
+                            s.play_lit = Some(Instant::now());
+                        }
                         if s.lights != Some(l) {
                             s.lights = Some(l);
                             ctx.request_repaint();
