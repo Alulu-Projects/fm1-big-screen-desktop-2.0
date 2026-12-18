@@ -1657,6 +1657,13 @@ impl App {
         } else {
             Vec::new()
         };
+        // a DAW over the IAC bus plays too, once it has its own sound or track (Live/FL/GarageBand -> the app's Sitar)
+        let mut want_more = want_more;
+        for n in sources.iter().filter(|n| n.contains("IAC") && keys::KB_CHANNEL.lock().unwrap().contains_key(*n)) {
+            if !want_more.contains(n) {
+                want_more.push(n.clone());
+            }
+        }
         let before = self.more_keys.len();
         self.more_keys.retain(|k| want_more.contains(&k.name));
         if self.more_keys.len() != before {
