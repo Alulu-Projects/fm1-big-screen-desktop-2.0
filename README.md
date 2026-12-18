@@ -42,6 +42,29 @@ On the other end, my app catches the screen and makes it readable: as big as you
 high-contrast colours if you want, with the spyglass for notes and chords beside it. FM-1 Big Screen runs on Mac, Windows,
 Linux and Android, and iPhone and iPad are coming.
 
+### New in 1.3.60: Big Screen version 2 with a panel, two keyboards, old tunings
+
+- **The screen goes out a new way** (David Konsumer's version 2, with SLOOP's new Big Screen build). Before, the FM-1
+  sent its screen in pieces with nothing to say when a picture was finished, so you could catch half of one. Now SLOOP
+  sends each line it redraws, packed small, and then says **"frame done"**: the app shows only whole pictures. The
+  FM-1's lights, the keys you click and the knob turns go the version 2 way too, in the same stream.
+- **Two-way knobs.** The FM-1 now tells the app what its four knobs are for and what they're set to (SWING 0,
+  LEVEL 100, …): the names show in yellow under the big knobs, and when you turn a real knob, its big knob turns with it.
+  Its MASTER knob too.
+- **Every keyboard plugged in plays** (Keys menu, on by default): a MiniLab and a Keystation together, say.
+- **The panel follows your hands.** The panel beside the screen and the spyglass show the keyboard you played last.
+  Play both within a few seconds and both panels show, one each side, each with its own little screen. Each keyboard's
+  sliders and knobs are remembered while the other shows, and the next time the app starts.
+- **Old tunings** on the bar: **Tuning** (Regular, Stretched, Rick's flavor, Adaptive, and BIG SCREEN CLASSICAL's six:
+  Werckmeister III, Kirnberger III, Vallotti, Meantone, Pythagorean, Just in C) and **concert pitch** (A = 415, 430,
+  432, 440, 442, 443 or 466 Hz) for the app's own sounds (the AIK Piano, the Mellotron sounds). The spyglass's Hz follows
+  them, and the AIK Piano's recordings are now pitch-corrected, so what you hear is within 1 cent of the number shown.
+  (The FM-1 itself plays in regular tuning, A 440: when you hear the FM-1, the spyglass shows that.)
+- **The bar stays on** (no more Buttons button), with a small **FM-1 screen** brightness slider in it.
+
+Tested on a real FM-1 with the SLOOP 2.8.5 version 2 build (both keyboards, a real knob turn followed, key presses,
+remote knob turns). Not tested yet: Windows and Linux.
+
 ### Speak the screen (for blind and low-vision players)
 
 Click **Speak** (or press **V**) and the app reads the FM-1's screen out loud. The whole screen is read once,
@@ -273,15 +296,13 @@ If M-Upgrade says "invalid device information", unplug other MIDI gear such as a
 - **M**, or **Hide mirror** in the bar: hides the FM-1's screen, to keep only the spyglass. **Show mirror** brings it back.
 - **S**, or **Smooth: off / on** in the bar: takes the jaggies off the FM-1's text and lines (on to begin with, every time FM-1 Big Screen starts). It's a smoothed copy, so turning it off shows exactly what the FM-1 sends. From 1.3.9 it's smooth *and* sharp: a Lanczos enlargement and a sharpening, so letters stay crisp, also on firmwares that shade their screens with dots (Erik37); 1.3.10 sharpens more firmly.
 - **Looks**: Color, Bright color (lifts dark text and lines, like purple on black, so they can be read; from 1.3.16 it leaves pictures, panels and dotted backgrounds in their own colours, so Erik37's piano isn't washed out; from 1.3.56 it leaves near-black backgrounds dark, so PERF-1's filter and LFO graphs don't turn grey), Yellow on black, White on black, Black on white.
-- The buttons hide after a few seconds so the screen is as big as it can be; move the mouse to bring
-  them back.
-- **FM-1 screen** (new in 1.3.53): a slider under the knobs dims **the FM-1's own little screen**: 100%, 50%, 25% or
+- The button bar stays on (from 1.3.60; before, it hid after a few seconds).
+- **FM-1 screen** (new in 1.3.53; from 1.3.60 a small slider in the bar, its name above it): dims **the FM-1's own little screen**: 100%, 50%, 25% or
   12%, each step half the light of the one above, kept and set again whenever the FM-1 starts. **Match the FM-1**
-  (in the bar's **Screen** menu) dims the FM-1's picture in this window the same way. It shows with the Big Screen
+  (right-click the slider) dims the FM-1's picture in this window the same way. It shows with the Big Screen
   builds on aikellogg.com made from 2026-12-10 on: they draw every pixel darker on its way to the FM-1's screen, so
   any level works, with no flicker. (Blinking the backlight, the other way, barely dims it: the FM-1's backlight stays
   lit through short gaps and switches itself off, until a power-off, after longer ones. We measured it with a camera.)
-  While the slider shows, the mouse doesn't bring the bar over it: its **Buttons** button does.
 - When a newer Big Screen firmware comes with a new FM-1 Big Screen, a button offers to update the FM-1.
   Bluetooth needs the Big Screen build from FM-1 Big Screen 1.2 or later: an older one sends its screen
   over USB only.
@@ -412,7 +433,7 @@ The seventh: **[NACHTFAHRT + FM-1 Big Screen](https://github.com/pfkellogg/fm1-n
 
 **The way to a Big Screen firmware** (from 1.3.25; Android 1.6.15): an FM-1 whose firmware has no Big Screen shows **You need to install a Big Screen firmware of your choice** with a big button to [aikellogg.com › Make a Big Screen](https://aikellogg.com/#/make-big-screen) (pick any FM-1 firmware from The Firmware Hub, get it with Big Screen, Big Knobs and Key Lights); **No FM-1 yet** has that button too. A firmware with the older Big Screen (the screen only, no Key Lights) shows, in the strip's place, that its new version brings Big Knobs and Key Lights, with the same button.
 
-**Big Screen version 2.** David Konsumer's [bigscreen.h](https://github.com/konsumer/foma/tree/main/bigscreen) (MIT) is the next version of the Big Screen protocol: the FM-1 sends only the parts of the screen that changed, compressed, and says when a frame is whole, so the picture never shows half a frame (about 0.7 KB a frame instead of 1.8 KB, and half the lag). FM-1 Big Screen asks for version 2 first and falls back to version 1 by itself, so every Big Screen firmware keeps working; firmware using bigscreen.h (fomajam, and the ones that switch to it) shows whole frames. Thank you, David! (Not yet tested on a real FM-1 sending version 2; our decoder matches bigscreen.h's own output pixel for pixel.)
+**Big Screen version 2.** David Konsumer's [bigscreen.h](https://github.com/konsumer/foma/tree/main/bigscreen) (MIT) is the next version of the Big Screen protocol: the FM-1 sends only the parts of the screen that changed, compressed, and says when a frame is whole, so the picture never shows half a frame (about 0.7 KB a frame instead of 1.8 KB, and half the lag). FM-1 Big Screen asks for version 2 first and falls back to version 1 by itself, so every Big Screen firmware keeps working; firmware using bigscreen.h (fomajam, and the ones that switch to it) shows whole frames. Thank you, David! Tested on a real FM-1 from 1.3.60 with SLOOP's version 2 build, which adds a panel to version 2: the lights, key presses and knob turns, and the knobs' names and values sent back (see "New in 1.3.60").
 
 **Firmware built on fm1-base, with its own mirror.** Charles Vestal's [fm1-base](https://github.com/charlesvestal/fm1-base) has a screen mirror of its own (his protocol, not Big Screen's). From 1.3.17 (and Android 1.6.7) FM-1 Big Screen understands it too, so firmware built on fm1-base with that mirror turned on (`mirror = true`) shows big with nothing else to install, for example Polly, LOOM-8 (0.13 to 0.18.2), Ocarina, Mutable Dreams, ECHOFIELD, JAMTRACK, Kris Jangle and LOAF BREAKER. Thank you, Charles! Tested on a real FM-1 with Polly 0.6.4 (2026-11-21) on a Mac and a Fire TV Stick. **LOOM-8 0.13 to 0.18.2 only:** from 0.19 (27 Nov 2026) LOOM-8 builds with its mirror off (its RAM went to new engines), so it sends no screen and nothing can show it; use [LOOM-8 0.18.2](https://github.com/charlesvestal/fm1-loom/releases/tag/v0.18.2) for Big Screen.
 
