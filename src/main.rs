@@ -958,6 +958,12 @@ impl App {
         }
         if self.looked.is_none_or(|t| now - t >= Duration::from_secs(1)) {
             self.looked = Some(now);
+            // The MIDI connection is made again if it failed or sees no ports at all (CoreMIDI can refuse the first
+            // try right after another copy of the app quits; before, the app then said "FM-1: not found" and listed
+            // no keyboards until it was restarted).
+            if self.scanner.as_ref().is_none_or(|o| o.port_count() == 0) {
+                self.scanner = MidiOutput::new(APP_NAME).ok();
+            }
             let ports = fm1_ports(self.scanner.as_ref());
             let lost = |l: &Link| !ports.contains(&l.name) || l.lost.load(std::sync::atomic::Ordering::Relaxed);
             // (a Bluetooth link while the FM-1 is also on USB isn't in `ports`: it moves over to USB, much faster)
