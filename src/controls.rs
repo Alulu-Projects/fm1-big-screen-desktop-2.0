@@ -106,7 +106,36 @@ pub fn feed_port(port: &str, bytes: &[u8], transport: bool) -> bool {
             return c.feed(bytes, transport);
         }
     }
+    // not shown now: its panel still follows it (so it's as left when it comes back)
+    let mut kept = KEPT.lock().unwrap();
+    let i = match kept.iter().position(|c| c.port == port) {
+        Some(i) => i,
+        None => { kept.push(Controls::new(port)); kept.len() - 1 }
+    };
+    kept[i].feed(bytes, transport);
     false
+}
+
+/// Every keyboard's knobs and sliders as last left (its port: controller: value), kept in the settings across starts.
+static SAVED: Mutex<std::collections::BTreeMap<String, std::collections::HashMap<u8, u8>>> = Mutex::new(std::collections::BTreeMap::new());
+/// A knob or slider moved since the settings were last saved.
+pub static MOVED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// For the settings: {"Keystation 49 MK3 (USB MIDI)": {"7": 100, "1": 0}, ...}
+pub fn remembered() -> serde_json::Value {
+    let saved = SAVED.lock().unwrap();
+    serde_json::Value::Object(saved.iter().map(|(p, m)| (p.clone(), serde_json::Value::Object(
+        m.iter().map(|(c, v)| (c.to_string(), serde_json::json!(v))).collect()))).collect())
+}
+
+/// From the settings, at the start.
+pub fn remember(v: &serde_json::Value) {
+    let Some(o) = v.as_object() else { return };
+    let mut saved = SAVED.lock().unwrap();
+    for (p, m) in o {
+        let Some(m) = m.as_object() else { continue };
+        saved.insert(p.clone(), m.iter().filter_map(|(c, v)| Some((c.parse().ok()?, v.as_u64()?.min(127) as u8))).collect());
+    }
 }
 
 /// The keyboard on the right (None: one panel only). Its panel as it was left, or new; the one there before is kept.
@@ -153,7 +182,8 @@ impl Controls {
         let layout = layout_of(port);
         // (a MiniLab's normal program, until a knob, a slider or a change of program says it's in the other)
         let mode = (layout == Layout::MiniLab).then_some("Arturia");
-        Controls { layout, mode, port: port.to_string(), name: port.split(" (").next().unwrap_or(port).trim_end_matches(" MIDI").replace("Minilab3", "MiniLab 3"), ..Default::default() }
+        let cc = SAVED.lock().unwrap().get(port).cloned().unwrap_or_default();   // (its knobs and sliders as last left)
+        Controls { layout, mode, cc, port: port.to_string(), name: port.split(" (").next().unwrap_or(port).trim_end_matches(" MIDI").replace("Minilab3", "MiniLab 3"), ..Default::default() }
     }
 
     fn say(&mut self, head: String, value: String) {
@@ -203,6 +233,8 @@ impl Controls {
 
     fn controller(&mut self, cc: u8, v: u8) {
         self.cc.insert(cc, v);
+        SAVED.lock().unwrap().entry(self.port.clone()).or_default().insert(cc, v);
+        MOVED.store(true, std::sync::atomic::Ordering::Relaxed);
         if self.layout == Layout::MiniLab {
             for (mode, (knobs, faders)) in [("Arturia", ARTURIA), ("DAW", DAW)] {
                 let knob = knobs.iter().position(|&c| c == cc).map(|i| trf("Knob {}", &[&(i + 1)]));
@@ -499,5 +531,19 @@ mod tests {
         assert!(k.feed(&[0x90, 94, 127], true));
         assert_eq!(k.button.unwrap().0, "Play");
         assert!(!k.feed(&[0xF8], false)); // clock: nothing to show
+    }
+
+    #[test]
+    fn a_keyboards_sliders_are_remembered() {
+        let ks = "Keystation 49 MK3 (USB MIDI)";
+        feed_port(ks, &[0xB0, 7, 100], false);      // moved while another keyboard's panel is shown
+        feed_port(ks, &[0xB0, 1, 20], false);
+        show(ks);
+        assert_eq!(NOW.lock().unwrap().as_ref().unwrap().value(7), Some(100.0 / 127.0));
+        let saved = remembered();
+        assert_eq!(saved[ks]["7"], 100);
+        SAVED.lock().unwrap().clear();
+        remember(&saved);                             // the next start
+        assert_eq!(Controls::new(ks).value(1), Some(20.0 / 127.0));
     }
 }

@@ -478,6 +478,7 @@ struct App {
     dimmable: bool,
     /// Where the level row is while it shows: the mouse moving over it keeps it (the bar stays away).
     dim_row_at: Option<Rect>,
+    controls_saved_at: Instant,
     full_screen: bool,
     texture: Option<TextureHandle>,
     last_move: Instant,
@@ -689,6 +690,7 @@ impl App {
             dim_tint: Color32::WHITE,
             dimmable: false,
             dim_row_at: None,
+            controls_saved_at: Instant::now(),
             full_screen: false,
             texture: None,
             last_move: Instant::now(),
@@ -722,7 +724,7 @@ impl App {
                 saved["knobs"].as_bool().unwrap_or(false)
             },
             lights_on: saved["lights"].as_bool().unwrap_or(false),
-            lights_auto: { lookout::TUNING.store(saved["flavor"].as_u64().unwrap_or(0).min(lookout::TUNINGS.len() as u64 - 1) as u8, std::sync::atomic::Ordering::Relaxed); lookout::A4.store(saved["a4"].as_u64().unwrap_or(440).clamp(400, 480) as u16, std::sync::atomic::Ordering::Relaxed); false },
+            lights_auto: { lookout::TUNING.store(saved["flavor"].as_u64().unwrap_or(0).min(lookout::TUNINGS.len() as u64 - 1) as u8, std::sync::atomic::Ordering::Relaxed); controls::remember(&saved["keyboard_controls"]); lookout::A4.store(saved["a4"].as_u64().unwrap_or(440).clamp(400, 480) as u16, std::sync::atomic::Ordering::Relaxed); false },
             knobs: knobs::Knobs::default(),
             #[cfg(feature = "debugger")]
             dbg: debugui::DebugUi::default(),
@@ -946,7 +948,7 @@ impl App {
     fn store(&self) {
         let Some(path) = settings_path() else { return };
         let _ = std::fs::create_dir_all(path.parent().unwrap());
-        let mut s = json!({ "look": self.look.key(), "screen_bright": self.screen_bright, "match_fm1": self.match_fm1, "keys": self.keys_choice, "all_keys": self.all_keys, "keys_channel": self.keys_channel, "minilab_declined": self.minilab_declined, "spyglass": self.glass_on, "mirror": self.mirror_on, "smooth": self.smooth_on, "spyglass_float": self.glass_float, "mellotron": self.mellotron_sound, "fm1_with_mellotron": self.fm1_with_mellotron, "sweeten": self.sweeten, "knobs": self.knobs_on, "lights": self.lights_on && !self.lights_auto, "flavor": lookout::TUNING.load(std::sync::atomic::Ordering::Relaxed), "a4": lookout::A4.load(std::sync::atomic::Ordering::Relaxed), "rich_pick": *rich::PICK.lock().unwrap(), "last_firmware": self.last_firmware, "side_by_side": self.side_by_side, "fm1_port": self.port, "locked": self.locked, "language": i18n::choice(), "voice": self.sh_speak, "speak": self.speaker.on, "voice_level": voicefx::LEVEL.load(std::sync::atomic::Ordering::Relaxed), "double_sliders": [double::DELAY.load(std::sync::atomic::Ordering::Relaxed), double::DRIFT.load(std::sync::atomic::Ordering::Relaxed), double::LEVEL.load(std::sync::atomic::Ordering::Relaxed), double::WIDTH.load(std::sync::atomic::Ordering::Relaxed)] });
+        let mut s = json!({ "look": self.look.key(), "screen_bright": self.screen_bright, "match_fm1": self.match_fm1, "keys": self.keys_choice, "all_keys": self.all_keys, "keys_channel": self.keys_channel, "minilab_declined": self.minilab_declined, "spyglass": self.glass_on, "mirror": self.mirror_on, "smooth": self.smooth_on, "spyglass_float": self.glass_float, "mellotron": self.mellotron_sound, "fm1_with_mellotron": self.fm1_with_mellotron, "sweeten": self.sweeten, "knobs": self.knobs_on, "lights": self.lights_on && !self.lights_auto, "keyboard_controls": controls::remembered(), "flavor": lookout::TUNING.load(std::sync::atomic::Ordering::Relaxed), "a4": lookout::A4.load(std::sync::atomic::Ordering::Relaxed), "rich_pick": *rich::PICK.lock().unwrap(), "last_firmware": self.last_firmware, "side_by_side": self.side_by_side, "fm1_port": self.port, "locked": self.locked, "language": i18n::choice(), "voice": self.sh_speak, "speak": self.speaker.on, "voice_level": voicefx::LEVEL.load(std::sync::atomic::Ordering::Relaxed), "double_sliders": [double::DELAY.load(std::sync::atomic::Ordering::Relaxed), double::DRIFT.load(std::sync::atomic::Ordering::Relaxed), double::LEVEL.load(std::sync::atomic::Ordering::Relaxed), double::WIDTH.load(std::sync::atomic::Ordering::Relaxed)] });
         #[cfg(feature = "debugger")]
         {
             s["debugger_dark"] = json!(debugui::is_dark());
@@ -3383,6 +3385,11 @@ impl eframe::App for App {
         }
         self.had_link = self.link.is_some();
         lookout::FM1_HERE.store(self.link.is_some(), std::sync::atomic::Ordering::Relaxed);
+        // a keyboard's knob or slider moved: saved (at most every 3 s), so it's as left at the next start
+        if self.controls_saved_at.elapsed() > Duration::from_secs(3) && controls::MOVED.swap(false, std::sync::atomic::Ordering::Relaxed) {
+            self.controls_saved_at = Instant::now();
+            self.store();
+        }
         // the app's own sounds play (tuned): a sound picked, or the AIK Piano with no FM-1; the Spyglass's Hz follows them
         lookout::TUNED_HEARD.store(!self.mellotron_sound.is_empty() || self.link.is_none(), std::sync::atomic::Ordering::Relaxed);
         // the keyboard played last (of those open): the panel beside the screen and the spyglass show it
