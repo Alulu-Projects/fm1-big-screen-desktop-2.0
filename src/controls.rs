@@ -379,7 +379,8 @@ pub fn ui(ui: &mut egui::Ui, left: Rect, right: Rect) -> Vec<Ask> {
                 continue;
             }
             let a = at.shrink2(vec2(10.0, 10.0));
-            let strip = Rect::from_min_max(egui::pos2(a.left(), a.bottom() - 74.0), a.max);
+            let strip_h = if a.height() < 460.0 { 46.0 } else { 74.0 };   // (a small window: a slimmer little screen)
+            let strip = Rect::from_min_max(egui::pos2(a.left(), a.bottom() - strip_h), a.max);
             let p = ui.painter().clone();
             brass_name(&p, a.center_top(), &k.name, a.width());
             let tracks = Rect::from_min_max(egui::pos2(a.left(), strip.top() - 8.0 - TRACK_H), egui::pos2(a.right(), strip.top() - 8.0));
@@ -422,15 +423,18 @@ pub fn ui(ui: &mut egui::Ui, left: Rect, right: Rect) -> Vec<Ask> {
 
 fn minilab(ui: &mut egui::Ui, k: &mut Controls, a: Rect, ask: &mut Vec<Ask>) {
     let (knobs, faders) = k.knobs();
-    let r = (a.width() / 4.0 / 2.5).min(a.height() / 14.0).clamp(12.0, 34.0);
+    let r = (a.width() / 4.0 / 2.5).min((a.height() - 70.0) / 8.0).clamp(7.0, 34.0);
     for (i, &cc) in knobs.iter().enumerate() {
         let c = egui::pos2(a.left() + a.width() * (0.5 + (i % 4) as f32) / 4.0, a.top() + r + (i / 4) as f32 * (r * 2.0 + 28.0));
         if let Some(v) = dial(ui, c, r, &(i + 1).to_string(), k.value(cc), cc) {
             set(k, cc, v, ask);
         }
     }
-    let top = a.top() + 2.0 * (r * 2.0 + 28.0) + 14.0;
-    let h = (a.bottom() - top - 30.0).clamp(40.0, 170.0);
+    let top = a.top() + 2.0 * (r * 2.0 + 28.0) + 6.0;
+    let h = (a.bottom() - top - 22.0).min(170.0);
+    if h < 24.0 {
+        return;   // (no room for the faders in a small window: the knobs only)
+    }
     for (i, &cc) in faders.iter().enumerate() {
         let x = a.left() + a.width() * (0.5 + i as f32) / 4.0;
         let at = Rect::from_center_size(egui::pos2(x, top + h / 2.0), vec2((a.width() / 4.0 - 10.0).min(40.0), h));
@@ -451,8 +455,9 @@ fn set(k: &mut Controls, cc: u8, v: f32, ask: &mut Vec<Ask>) {
 
 /// The left end of a Keystation: the volume slider, the two wheels, and its transport buttons under them.
 fn wheels(ui: &mut egui::Ui, k: &mut Controls, a: Rect, ask: &mut Vec<Ask>) {
-    let buttons = k.layout == Layout::Keystation;
-    let h = (a.height() - if buttons { 190.0 } else { 40.0 }).clamp(50.0, 260.0);
+    // the transport buttons only when there's room for them under the sliders (sliders 40 high at least)
+    let buttons = k.layout == Layout::Keystation && a.height() >= 40.0 + 34.0 + 40.0;
+    let h = (a.height() - if buttons { 34.0 + 40.0 + 8.0 } else { 34.0 }).clamp(30.0, 260.0);
     let at = |i: usize| Rect::from_center_size(egui::pos2(a.left() + a.width() * (0.5 + i as f32) / 3.0, a.top() + h / 2.0), vec2((a.width() / 3.0 - 12.0).min(44.0), h));
     if let (Some(v), _) = slider(ui, at(0), tr("Volume"), k.value(7), false, 7) {
         set(k, 7, v, ask);
@@ -470,11 +475,11 @@ fn wheels(ui: &mut egui::Ui, k: &mut Controls, a: Rect, ask: &mut Vec<Ask>) {
     if !buttons {
         return;
     }
-    let top = a.top() + h + 40.0;
+    let top = a.top() + h + 34.0;
     let lit = k.button.filter(|(_, t)| t.elapsed() < FRESH).map(|(n, _)| n);
     let w = (a.width() - 12.0) / 3.0;
     for (i, name) in ["Stop", "Play", "Rec"].into_iter().enumerate() {
-        let r = Rect::from_min_size(egui::pos2(a.left() + i as f32 * (w + 6.0), top), vec2(w, 46.0));
+        let r = Rect::from_min_size(egui::pos2(a.left() + i as f32 * (w + 6.0), top), vec2(w, (a.bottom() - top).clamp(24.0, 46.0)));
         let b = egui::Button::new(egui::RichText::new(tr(name)).size(15.0).color(if lit == Some(name) { Color32::BLACK } else { Color32::WHITE }))
             .wrap_mode(egui::TextWrapMode::Extend)
             .fill(if lit == Some(name) { YELLOW } else { Color32::from_gray(55) });
