@@ -83,6 +83,8 @@ FL Studio and GarageBand playing the FM-1 track by track, and FM-1 Knobs). Also 
 
 ### New in 1.3.60 and 1.3.61: Big Screen version 2 with a panel, two keyboards, old tunings
 
+Watch it: [FM-1 Big Screen - The New Way](https://youtu.be/wbFrQYOAYTk) (2:48): whole frames, knobs that talk back, two keyboards, old tunings.
+
 - **The screen goes out a new way** (David Konsumer's version 2, with SLOOP's new Big Screen build). Before, the FM-1
   sent its screen in pieces with nothing to say when a picture was finished, so you could catch half of one. Now SLOOP
   sends each line it redraws, packed small, and then says **"frame done"**: the app shows only whole pictures. The
@@ -351,6 +353,8 @@ If M-Upgrade says "invalid device information", unplug other MIDI gear such as a
   plugged in (pick another keyboard and it stays off until it's plugged in again), with its 8 knobs and 4 sliders on the
   left and, on the right, big, what was touched last and its value, as on its little screen. A **Keystation** shows its
   volume slider, pitch and mod wheels, and Stop / Play / Rec for the FM-1. They follow the real ones, and can be dragged.
+  From 1.3.64 the Keystation's own buttons work the FM-1 too: Play / Stop / Rec, Up and Down turn SELECT, Left and
+  Right turn PRESETS, the middle one presses SEL.
   Watch it: [Your MIDI Keyboard's Knobs Beside the Screen](https://youtu.be/t82dDfEfYfU) (2:13), or the
   [44-second Short](https://youtube.com/shorts/f-JgMmpTZGg).
 - **Keys**: a keyboard plugged into the computer plays the FM-1 through FM-1 Big Screen. It's picked by
