@@ -878,8 +878,7 @@ impl App {
         resp.on_hover_text(trf("The FM-1 is never louder than MASTER at {}% (its PLAY button glows red while it's on). Change it with Volume clamping in the app's buttons, or on the FM-1: hold ENV + LFO 1 s and turn MASTER", &[&pct]))
     }
 
-    /// The FM-1 screen's brightness as a wide slider with four stops (25, 50, 75, 100%), in the hidden bar's dark room
-    /// (nothing moves). Click anywhere on it or drag; the arrow keys step it while it has focus.
+    /// The hidden bar's dark room (nothing moves): the Buttons button, and beside it the small brightness slider.
     fn dim_row(&mut self, ui: &mut egui::Ui) {
         ui.horizontal_centered(|ui| {
             // at the right end: the app's own buttons (the bar), which the mouse no longer brings up here
@@ -889,59 +888,58 @@ impl App {
                     self.last_move = Instant::now();
                     ui.ctx().request_repaint();
                 }
-                ui.add_space(10.0);
+                ui.add_space(18.0);
+                self.dim_slider(ui);
                 ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
                     if let Some(Some(p)) = self.vol_clamp() {
                         Self::clamp_light(ui, p, true);   // (always in sight: the bar's buttons hide)
-                        ui.add_space(24.0);
                     }
-                    self.dim_slider(ui)
                 });
             });
         });
     }
 
+    /// The FM-1 screen's brightness: a thin, dim, upright slider (four stops) with a small sun on top; seldom used, so
+    /// it stays out of the way. Click a spot or drag; the level shows only while it's touched or pointed at.
     fn dim_slider(&mut self, ui: &mut egui::Ui) {
-        {
-            ui.label(egui::RichText::new(tr("FM-1 screen")).size(24.0).color(Color32::from_gray(200)));
-            ui.add_space(16.0);
-            let w = (ui.available_width() - 30.0).clamp(160.0, 600.0);
-            let st = ui.spacing_mut();
-            st.slider_width = w;
-            st.slider_rail_height = 14.0;
-            st.interact_size.y = 48.0;
-            let v = ui.visuals_mut();
-            v.selection.bg_fill = Color32::from_rgb(255, 210, 31);        // the filled part of the rail: yellow
-            v.widgets.inactive.bg_fill = Color32::from_gray(200);         // the handle, big and light
-            v.widgets.hovered.bg_fill = Color32::WHITE;
-            v.widgets.active.bg_fill = Color32::WHITE;
-            v.override_text_color = Some(Color32::WHITE);
-            ui.style_mut().override_text_style = Some(egui::TextStyle::Heading);
-            // the four stops, each half the light of the next (the FM-1 dims its picture: any level works)
-            let mut at = SCREEN_STOPS.iter().position(|&v| v >= self.screen_bright).unwrap_or(3) as f64;
-            let r = ui.add(egui::Slider::new(&mut at, 0.0..=3.0).step_by(1.0).show_value(false)
-                .handle_shape(egui::style::HandleShape::Circle).trailing_fill(true));
-            let at = (at.round() as usize).min(3);
-            // just four settings: a notch at each, its percentage under it (egui's rail runs between the handle's
-            // centres at the two ends: the widget's width less the handle's radius, height / 2.5, each side)
-            let rail = r.rect.x_range().shrink(r.rect.height() / 2.5);
-            let p = ui.painter();
-            for (i, v) in SCREEN_STOPS.iter().enumerate() {
-                let x = rail.min + rail.span() * i as f32 / 3.0;
-                let here = i == at;
-                if !here {                                   // (the handle sits on the one in use)
-                    p.circle_filled(egui::pos2(x, r.rect.center().y), 9.0, if i < at { Color32::from_rgb(255, 210, 31) } else { Color32::from_gray(200) });
-                    p.circle_stroke(egui::pos2(x, r.rect.center().y), 9.0, egui::Stroke::new(2.0_f32, Color32::BLACK));
-                }
-                p.text(egui::pos2(x, r.rect.bottom() + 4.0), Align2::CENTER_TOP, format!("{}%", *v as u32 * 100 / 16), FontId::proportional(20.0),
-                    if here { Color32::from_rgb(255, 210, 31) } else { Color32::from_gray(170) });
-            }
-            let level = SCREEN_STOPS[at];
-            if level != self.screen_bright {
-                self.screen_bright = level;
-                ui.ctx().request_repaint();          // the next frame sends it (dim_sync)
-                self.store();                        // (four settings: saving each is cheap)
-            }
+        let h = (ui.available_height() - 12.0).clamp(40.0, 110.0);
+        let (r, resp) = ui.allocate_exact_size(vec2(30.0, h), egui::Sense::click_and_drag());
+        let resp = resp.on_hover_text(tr("FM-1 screen brightness"));
+        let near = resp.hovered() || resp.dragged();
+        let dim = if near { Color32::from_gray(150) } else { Color32::from_gray(70) };
+        let p = ui.painter();
+        // the sun: a dot and eight short rays
+        let sun = egui::pos2(r.center().x, r.top() + 7.0);
+        p.circle_filled(sun, 3.0, dim);
+        for k in 0..8 {
+            let a = k as f32 * std::f32::consts::TAU / 8.0;
+            let d = vec2(a.cos(), a.sin());
+            p.line_segment([sun + d * 5.0, sun + d * 7.0], egui::Stroke::new(1.2_f32, dim));
+        }
+        // the rail, bottom (dim) to top (bright)
+        let (top, bottom) = (r.top() + 22.0, r.bottom() - 6.0);
+        let x = r.center().x;
+        let y_of = |i: usize| bottom - (bottom - top) * i as f32 / 3.0;
+        let mut at = SCREEN_STOPS.iter().position(|&v| v >= self.screen_bright).unwrap_or(3);
+        if let Some(q) = resp.interact_pointer_pos().filter(|_| resp.clicked() || resp.dragged()) {
+            at = (((bottom - q.y) / (bottom - top) * 3.0).round().clamp(0.0, 3.0)) as usize;
+        }
+        p.line_segment([egui::pos2(x, bottom), egui::pos2(x, top)], egui::Stroke::new(2.0_f32, Color32::from_gray(40)));
+        p.line_segment([egui::pos2(x, bottom), egui::pos2(x, y_of(at))], egui::Stroke::new(2.0_f32, dim));
+        for i in 0..4 {
+            p.circle_filled(egui::pos2(x, y_of(i)), 2.0, Color32::from_gray(if i <= at { 90 } else { 45 }));
+        }
+        p.circle_filled(egui::pos2(x, y_of(at)), 6.0, dim);
+        if near {
+            p.text(egui::pos2(r.left() - 4.0, y_of(at)), Align2::RIGHT_CENTER, format!("{}%", SCREEN_STOPS[at] as u32 * 100 / 16),
+                FontId::proportional(14.0), Color32::from_gray(150));
+            ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+        }
+        let level = SCREEN_STOPS[at];
+        if level != self.screen_bright {
+            self.screen_bright = level;
+            ui.ctx().request_repaint();          // the next frame sends it (dim_sync)
+            self.store();
         }
     }
 
