@@ -3696,18 +3696,16 @@ impl eframe::App for App {
                         });
                     });
                 });
-        } else if self.double.is_some() && self.double_view && self.bar_h > 0.0 && !showing_help
-            && self.last_move.elapsed() < BAR_FOR {
+        } else if self.double.is_some() && self.double_view && self.bar_h > 0.0 && !showing_help {
+            // (the sliders stay until Buttons is clicked, as the bar does: they used to go 4 s after the mouse stopped)
             egui::TopBottomPanel::bottom("buttons").exact_height(self.bar_h).show_separator_line(false)
                 .frame(egui::Frame::new().fill(Color32::from_gray(28)).inner_margin(egui::Margin::same(10)))
                 .show(ctx, |ui| self.double_sliders(ui));
-            ctx.request_repaint_after(BAR_FOR);
-        } else if self.shimmer.is_some() && self.shimmer_view && self.bar_h > 0.0 && !showing_help
-            && self.last_move.elapsed() < BAR_FOR {
+        } else if self.shimmer.is_some() && self.shimmer_view && self.bar_h > 0.0 && !showing_help {
+            // (the sliders stay until Buttons is clicked, as the bar does: they used to go 4 s after the mouse stopped)
             egui::TopBottomPanel::bottom("buttons").exact_height(self.bar_h).show_separator_line(false)
                 .frame(egui::Frame::new().fill(Color32::from_gray(28)).inner_margin(egui::Margin::same(10)))
                 .show(ctx, |ui| self.shimmer_sliders(ui));
-            ctx.request_repaint_after(BAR_FOR);
         } else {
             // the bar: always on (it used to hide after a few seconds; then the screen's level slider and a Buttons button
             // sat in its dark room)
