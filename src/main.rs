@@ -490,6 +490,9 @@ struct App {
     sound_in: Arc<Mutex<scope::Ring>>,
     listener: Option<scope::Listener>,
     keys: Option<keys::Keys>,
+    /// The other keyboards plugged in, playing too ("Play every keyboard").
+    more_keys: Vec<keys::Keys>,
+    all_keys: bool,
     /// "" any keyboard plugged in, "-" none, or a port's name; and everything to channel 1.
     keys_choice: String,
     /// Where the keyboard's notes go: the FM-1's link while there is one. The keyboard stays open without it, for the
@@ -696,6 +699,8 @@ impl App {
             listener: None,
             keys: None,
             keys_choice: saved["keys"].as_str().unwrap_or("").to_string(),
+            more_keys: Vec::new(),
+            all_keys: saved["all_keys"].as_bool().unwrap_or(true),
             keys_out: Arc::new(Mutex::new(None)),
             // (an older "all to channel 1" switch carries over)
             keys_channel: saved["keys_channel"].as_u64().map(|c| c.min(16) as u8).unwrap_or(if saved["keys_to_one"].as_bool().unwrap_or(true) { 1 } else { 0 }),
@@ -943,7 +948,7 @@ impl App {
     fn store(&self) {
         let Some(path) = settings_path() else { return };
         let _ = std::fs::create_dir_all(path.parent().unwrap());
-        let mut s = json!({ "look": self.look.key(), "screen_bright": self.screen_bright, "match_fm1": self.match_fm1, "keys": self.keys_choice, "keys_channel": self.keys_channel, "minilab_declined": self.minilab_declined, "spyglass": self.glass_on, "mirror": self.mirror_on, "smooth": self.smooth_on, "spyglass_float": self.glass_float, "mellotron": self.mellotron_sound, "fm1_with_mellotron": self.fm1_with_mellotron, "sweeten": self.sweeten, "knobs": self.knobs_on, "lights": self.lights_on && !self.lights_auto, "flavor": lookout::TUNING.load(std::sync::atomic::Ordering::Relaxed), "rich_pick": *rich::PICK.lock().unwrap(), "last_firmware": self.last_firmware, "side_by_side": self.side_by_side, "fm1_port": self.port, "locked": self.locked, "language": i18n::choice(), "voice": self.sh_speak, "speak": self.speaker.on, "voice_level": voicefx::LEVEL.load(std::sync::atomic::Ordering::Relaxed), "double_sliders": [double::DELAY.load(std::sync::atomic::Ordering::Relaxed), double::DRIFT.load(std::sync::atomic::Ordering::Relaxed), double::LEVEL.load(std::sync::atomic::Ordering::Relaxed), double::WIDTH.load(std::sync::atomic::Ordering::Relaxed)] });
+        let mut s = json!({ "look": self.look.key(), "screen_bright": self.screen_bright, "match_fm1": self.match_fm1, "keys": self.keys_choice, "all_keys": self.all_keys, "keys_channel": self.keys_channel, "minilab_declined": self.minilab_declined, "spyglass": self.glass_on, "mirror": self.mirror_on, "smooth": self.smooth_on, "spyglass_float": self.glass_float, "mellotron": self.mellotron_sound, "fm1_with_mellotron": self.fm1_with_mellotron, "sweeten": self.sweeten, "knobs": self.knobs_on, "lights": self.lights_on && !self.lights_auto, "flavor": lookout::TUNING.load(std::sync::atomic::Ordering::Relaxed), "rich_pick": *rich::PICK.lock().unwrap(), "last_firmware": self.last_firmware, "side_by_side": self.side_by_side, "fm1_port": self.port, "locked": self.locked, "language": i18n::choice(), "voice": self.sh_speak, "speak": self.speaker.on, "voice_level": voicefx::LEVEL.load(std::sync::atomic::Ordering::Relaxed), "double_sliders": [double::DELAY.load(std::sync::atomic::Ordering::Relaxed), double::DRIFT.load(std::sync::atomic::Ordering::Relaxed), double::LEVEL.load(std::sync::atomic::Ordering::Relaxed), double::WIDTH.load(std::sync::atomic::Ordering::Relaxed)] });
         #[cfg(feature = "debugger")]
         {
             s["debugger_dark"] = json!(debugui::is_dark());
@@ -1155,8 +1160,8 @@ impl App {
         if !self.glass_on {
             return;
         }
-        let skip = self.keys.as_ref().map(|k| k.name.clone());
-        self.listen.refresh(skip.as_deref(), &self.played, ctx);
+        let skip: Vec<String> = self.keys.iter().chain(self.more_keys.iter()).map(|k| k.name.clone()).collect();
+        self.listen.refresh(&skip, &self.played, ctx);
         if self.heard_at.elapsed() < Duration::from_millis(45) {
             ctx.request_repaint_after(Duration::from_millis(45));
             return;
@@ -1660,6 +1665,9 @@ impl App {
         }
         self.minilab_here = Some(minilab);
         let want = controls::wanted(&self.keys_choice, self.minilab_declined, &sources);
+        if self.keys_changed {
+            self.more_keys.clear(); // (opened again below, with the new channel)
+        }
         if let Some(k) = &self.keys {
             if self.keys_changed || !sources.contains(&k.name) || (minilab && want.as_ref() != Some(&k.name)) {
                 self.keys = None;
@@ -1672,7 +1680,27 @@ impl App {
         self.keys_changed = false;
         if self.keys.is_none() {
             if let Some(name) = want {
-                self.keys = keys::Keys::open(&name, self.keys_out.clone(), self.played.clone(), self.keys_channel, ctx.clone());
+                self.keys = keys::Keys::open(&name, self.keys_out.clone(), self.played.clone(), self.keys_channel, ctx.clone(), true);
+            }
+        }
+        // the other keyboards play too (none while Keys is None or one was picked by name... unless "every keyboard")
+        let want_more: Vec<String> = if self.all_keys && self.keys.is_some() {
+            keys::others(&sources, self.keys.as_ref().map(|k| k.name.as_str()))
+        } else {
+            Vec::new()
+        };
+        let before = self.more_keys.len();
+        self.more_keys.retain(|k| want_more.contains(&k.name));
+        if self.more_keys.len() != before {
+            if let Some(link) = &self.link {
+                keys::silence(&link.out); // (one went: nothing hangs)
+            }
+        }
+        for name in want_more {
+            if !self.more_keys.iter().any(|k| k.name == name) {
+                if let Some(k) = keys::Keys::open(&name, self.keys_out.clone(), self.played.clone(), self.keys_channel, ctx.clone(), false) {
+                    self.more_keys.push(k);
+                }
             }
         }
     }
@@ -2386,6 +2414,7 @@ impl App {
         }
         ui.horizontal_wrapped(|ui| {
             let shown = match &self.keys {
+                Some(k) if !self.more_keys.is_empty() => trf("Keys: {} + {}", &[&k.name.split(" (").next().unwrap_or(&k.name), &self.more_keys.len()]),
                 Some(k) => trf("Keys: {}", &[&k.name]),
                 None if self.keys_choice == "-" => tr("Keys: none").into(),
                 None => tr("Keys…").into(),
@@ -2407,6 +2436,10 @@ impl App {
                     pick(ui, name, name);
                 }
                 pick(ui, "-", tr("None"));
+                ui.separator();
+                if ui.checkbox(&mut self.all_keys, tr("Play every keyboard plugged in")).changed() {
+                    picked = true;
+                }
                 ui.separator();
                 ui.label(tr("Send on"));
                 ui.selectable_value(&mut self.keys_channel, 1, tr("Channel 1 (the FM-1's own: the usual one)"));

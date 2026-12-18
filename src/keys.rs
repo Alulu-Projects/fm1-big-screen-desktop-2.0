@@ -174,6 +174,27 @@ pub fn keyboard_first(names: &[String]) -> Option<String> {
     usable.iter().find(|n| looks(n)).or(usable.first()).map(|n| n.to_string())
 }
 
+/// The other keyboards plugged in besides `main` (one port each: a keyboard's first, by keyboard_first's liking), to
+/// play the FM-1 too. Only ports that look like keyboards (not an audio interface's MIDI port, not a DAW port).
+pub fn others(names: &[String], main: Option<&str>) -> Vec<String> {
+    let device = |n: &str| n.split([' ', '(']).next().unwrap_or(n).to_lowercase();
+    let mut seen: Vec<String> = main.map(|m| vec![device(m)]).unwrap_or_default();
+    let mut out = Vec::new();
+    let mut rest: Vec<String> = names.iter().filter(|n| plugged(n)).cloned().collect();
+    while let Some(first) = keyboard_first(&rest) {
+        rest.retain(|n| *n != first);
+        let d = device(&first);
+        let n = first.to_lowercase();
+        let looks = ["key", "piano", "minilab", "launch", "oxygen", "keystep", "microkorg", "akai", "arturia", "novation", "m-audio", "roland", "yamaha", "casio", "korg"]
+            .iter().any(|h| n.contains(h));
+        if looks && !seen.contains(&d) {
+            seen.push(d);
+            out.push(first);
+        }
+    }
+    out
+}
+
 /// A keyboard's input, passed on to the FM-1 (`out`) and into `played`.
 pub struct Keys {
     pub name: String,
@@ -184,11 +205,14 @@ pub struct Keys {
 
 impl Keys {
     /// `out`: where the notes go, the FM-1's link while there is one (None: the spyglass still shows them).
-    pub fn open(name: &str, out: Arc<Mutex<Option<Arc<Mutex<MidiOutputConnection>>>>>, played: Arc<Mutex<Played>>, channel: u8, ctx: eframe::egui::Context) -> Option<Keys> {
+    /// `main`: the keyboard whose panel (knobs, transport) the app reads; another one (`false`) only plays.
+    pub fn open(name: &str, out: Arc<Mutex<Option<Arc<Mutex<MidiOutputConnection>>>>>, played: Arc<Mutex<Played>>, channel: u8, ctx: eframe::egui::Context, main: bool) -> Option<Keys> {
         let mut input = MidiInput::new(APP_NAME).ok()?;
         input.ignore(Ignore::None); // clock goes through too
         let port = input.ports().into_iter().find(|p| input.port_name(p).is_ok_and(|n| n == name))?;
-        crate::controls::opened(name);
+        if main {
+            crate::controls::opened(name);
+        }
         let show = ctx.clone();
         let (mut filter, mut parser) = (Filter::default(), Parser::default());
         // its name for the spyglass ("Keystation 49 MK3 (USB MIDI)" -> "Keystation 49 MK3")
@@ -198,7 +222,7 @@ impl Keys {
                 &port,
                 "FM-1 Big Screen keys",
                 move |_, bytes, _| {
-                    if crate::controls::NOW.lock().unwrap().as_mut().is_some_and(|c| c.feed(bytes, false)) {
+                    if main && crate::controls::NOW.lock().unwrap().as_mut().is_some_and(|c| c.feed(bytes, false)) {
                         ctx.request_repaint();
                     }
                     let pass = filter.pass(bytes, channel);
@@ -224,7 +248,7 @@ impl Keys {
                 (),
             )
             .ok()?;
-        let transport = crate::controls::transport_of(name, &sources()).and_then(|t| {
+        let transport = crate::controls::transport_of(name, &sources()).filter(|_| main).and_then(|t| {
             let input = MidiInput::new(APP_NAME).ok()?;
             let port = input.ports().into_iter().find(|p| input.port_name(p).is_ok_and(|n| n == t))?;
             input.connect(&port, "FM-1 Big Screen transport", move |_, bytes, _| {
@@ -306,5 +330,17 @@ mod tests {
         // notes (one with running status), a sustain pedal, clock, a program change
         let m = [0x90, 60, 90, 64, 90, 0xb0, 64, 127, 0xf8, 0x80, 60, 0, 0xc0, 5];
         assert_eq!(without_notes(&m), vec![0xb0, 64, 127, 0xf8, 0xc0, 5]);
+    }
+}
+
+#[cfg(test)]
+mod others_tests {
+    use super::others;
+    #[test]
+    fn both_keyboards() {
+        let n: Vec<String> = ["IAC Driver Bus 1", "AIR 192 6", "Minilab3 MIDI", "Minilab3 DIN THRU", "Minilab3 MCU/HUI", "Minilab3 ALV",
+            "Keystation 49 MK3 (USB MIDI)", "Keystation 49 MK3 (Transport)"].iter().map(|s| s.to_string()).collect();
+        assert_eq!(others(&n, Some("Minilab3 MIDI")), vec!["Keystation 49 MK3 (USB MIDI)".to_string()]);
+        assert_eq!(others(&n, Some("Keystation 49 MK3 (USB MIDI)")), vec!["Minilab3 MIDI".to_string()]);
     }
 }

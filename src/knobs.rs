@@ -114,7 +114,7 @@ pub fn knob_label(m: &[u8]) -> Option<(usize, String, String)> {
     if k >= NAMES.len() || at != m.len() - 1 {
         return None;
     }
-    Some((k, label, value))
+    Some((k, label.to_uppercase(), value.to_uppercase()))
 }
 
 /// The v2 panel: a real knob turned by hand, `F0 7D 'B' 'S' 09 <knob> <clicks> F7` (7-bit signed).

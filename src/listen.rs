@@ -23,12 +23,12 @@ impl Default for Listen {
 impl Listen {
     /// Opens the inputs not yet open (all but the FM-1, `skip` (the Keys one: it feeds the spyglass already) and this
     /// app's own ports), and drops the gone ones; at most every 3 s.
-    pub fn refresh(&mut self, skip: Option<&str>, played: &Arc<Mutex<Played>>, ctx: &eframe::egui::Context) {
+    pub fn refresh(&mut self, skip: &[String], played: &Arc<Mutex<Played>>, ctx: &eframe::egui::Context) {
         if self.checked.is_some_and(|t| t.elapsed() < Duration::from_secs(3)) {
             return;
         }
         self.checked = Some(Instant::now());
-        let want: Vec<String> = crate::keys::sources().into_iter().filter(|n| Some(n.as_str()) != skip && !n.contains(APP_NAME)).collect();
+        let want: Vec<String> = crate::keys::sources().into_iter().filter(|n| !skip.contains(n) && !n.contains(APP_NAME)).collect();
         self.open.retain(|(n, _)| want.contains(n));
         for name in want {
             if self.open.iter().any(|(n, _)| *n == name) {
