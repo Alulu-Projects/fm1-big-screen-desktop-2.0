@@ -410,3 +410,19 @@ mod others_tests {
         assert!(!super::has_note_on(&[0xb0, 1, 5, 7, 9]));
     }
 }
+
+/// A keyboard just plugged in shows at once: its panel comes up (as if just played), without waiting for a key.
+/// (The keyboards there when the app opened don't count.)
+pub fn notice_plugged(sources: &[String]) {
+    static SEEN: Mutex<Option<Vec<String>>> = Mutex::new(None);
+    let mut seen = SEEN.lock().unwrap();
+    if let Some(before) = seen.as_ref() {
+        for n in sources.iter().filter(|n| !before.contains(n)) {
+            let mut at = PLAYED_AT.lock().unwrap();
+            at.retain(|(m, _)| m != n);
+            at.push((n.clone(), std::time::Instant::now()));
+            *LAST_PLAYED.lock().unwrap() = Some(n.clone());
+        }
+    }
+    *seen = Some(sources.to_vec());
+}

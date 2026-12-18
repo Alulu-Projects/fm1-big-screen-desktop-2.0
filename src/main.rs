@@ -1625,6 +1625,7 @@ impl App {
     /// it's unplugged or another is chosen.
     fn keep_keys(&mut self, ctx: &egui::Context) {
         let sources = keys::sources();
+        keys::notice_plugged(&sources);
         let minilab = sources.iter().any(|n| controls::is_minilab(n));
         if minilab && self.minilab_here == Some(false) && self.minilab_declined {
             self.minilab_declined = false; // just plugged in: that's the one to play
