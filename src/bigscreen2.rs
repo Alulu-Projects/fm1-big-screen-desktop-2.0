@@ -35,9 +35,18 @@ pub const PROBE_EVERY: Duration = Duration::from_millis(500);
 /// Speaking version 1: every this many hellos, one asks for version 2 instead (a firmware update brings us up).
 pub const REPROBE: u32 = 10;
 
-/// Our hello: version 2, and maybe "send all of the screen again".
+/// Hello flags bit 1: we have a panel (the proposed v2 panel: lights out, presses in, knob names out).
+pub const HELLO_PANEL: u8 = 2;
+/// INFO's caps byte (after format; absent = 0): bit 0 takes presses, bit 1 sends lights, bit 2 sends knob names.
+pub const CAP_PRESSES: u8 = 1;
+#[allow(dead_code)]
+pub const CAP_LIGHTS: u8 = 2;
+#[allow(dead_code)]
+pub const CAP_KNOBS: u8 = 4;
+
+/// Our hello: version 2, a panel, and maybe "send all of the screen again".
 pub fn hello(all: bool) -> [u8; 8] {
-    [0xf0, 0x7d, b'B', b'S', HELLO, VERSION, all as u8, 0xf7]
+    [0xf0, 0x7d, b'B', b'S', HELLO, VERSION, all as u8 | HELLO_PANEL, 0xf7]
 }
 
 fn hash(c: u16) -> usize {
@@ -66,11 +75,13 @@ pub struct Viewer {
     pub h: usize,
     /// When the first rectangle since the frame last shown came (None: nothing waiting).
     pub waiting_since: Option<Instant>,
+    /// The panel caps from its INFO (CAP_*; 0: screen only).
+    pub caps: u8,
 }
 
 impl Default for Viewer {
     fn default() -> Self {
-        Viewer { back: vec![0; SIZE * SIZE], w: SIZE, h: SIZE, waiting_since: None }
+        Viewer { back: vec![0; SIZE * SIZE], w: SIZE, h: SIZE, waiting_since: None, caps: 0 }
     }
 }
 
@@ -89,6 +100,7 @@ impl Viewer {
             INFO if body.len() >= 7 => {
                 self.w = n14(2);
                 self.h = n14(4);
+                self.caps = body.get(7).copied().unwrap_or(0);
                 Got::Info
             }
             SYNC => Got::Frame,

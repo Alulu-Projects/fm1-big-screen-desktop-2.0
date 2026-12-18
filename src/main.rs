@@ -241,6 +241,8 @@ struct Shared {
     v2: bigscreen2::Viewer,
     /// Key Lights: the FM-1's lit keys and buttons, when its firmware sends them (knobs.rs).
     lights: Option<knobs::Lights>,
+    /// The v2 panel's knob names and values (knobs.rs knob_label), when the firmware sends them.
+    knob_labels: [Option<(String, u16)>; 8],
     /// When its PLAY button was last seen lit: it blinks on each beat while it plays.
     play_lit: Option<Instant>,
     /// When this link's screen first came: a screen with no Key Lights a few seconds later is the older, screen-only
@@ -274,6 +276,8 @@ struct Link {
     played: Arc<Mutex<keys::Played>>,
     /// This is the FM-1 picked: its notes also go to the app's (the main spyglass, Key Lights, the Keystation's).
     picked: Arc<std::sync::atomic::AtomicBool>,
+    /// The v2 panel caps its firmware gave in INFO (bigscreen2::CAP_*; 0 while it speaks version 1).
+    caps: Arc<std::sync::atomic::AtomicU8>,
 }
 
 impl Link {
@@ -290,8 +294,13 @@ impl Link {
                     let _ = self.out.lock().unwrap().send(&f);
                 }
             }
-        } else if debug::check(&self.name, debug::Dir::Out, plain, "app window", false) {
-            let _ = self.out.lock().unwrap().send(plain);
+        } else {
+            // a firmware with the v2 panel takes the same bytes as 'B' 'S'
+            let v2 = self.caps.load(std::sync::atomic::Ordering::Relaxed) & bigscreen2::CAP_PRESSES != 0;
+            let m = if v2 { knobs::to_v2(plain) } else { plain.to_vec() };
+            if debug::check(&self.name, debug::Dir::Out, &m, "app window", false) {
+                let _ = self.out.lock().unwrap().send(&m);
+            }
         }
     }
 }
@@ -317,6 +326,7 @@ fn hellos(
     base: Arc<std::sync::atomic::AtomicBool>,
     v2_answers: Arc<std::sync::atomic::AtomicU32>,
     fb: Arc<fm1base::State>,
+    caps: Arc<std::sync::atomic::AtomicU8>,
 ) {
     use std::sync::atomic::Ordering;
     // every message this thread sends goes past the debugger first (a breakpoint stops this thread right here)
@@ -344,6 +354,9 @@ fn hellos(
         if hello_at.is_none_or(|t| t.elapsed() >= asker.every(HELLO_EVERY)) {
             hello_at = Some(Instant::now());
             let hello = asker.next(v2_answers.load(Ordering::Relaxed));
+            if asker.ver != 2 {
+                caps.store(0, Ordering::Relaxed); // (speaking version 1, or asking again: no v2 panel)
+            }
             if send(&hello).is_err() {
                 lost.store(true, Ordering::Relaxed);
                 return;
@@ -2867,6 +2880,7 @@ fn open(name: &str, shared: Arc<Mutex<Shared>>, played: Arc<Mutex<keys::Played>>
     {
         let mut s = shared.lock().unwrap();
         s.lights = None; // and its lights: the last firmware's are not this one's
+        s.knob_labels = Default::default();
         s.screen_since = None;
         s.fs_bright = None;
         s.fs_bright_asked = (0, None);
@@ -2877,6 +2891,8 @@ fn open(name: &str, shared: Arc<Mutex<Shared>>, played: Arc<Mutex<keys::Played>>
     let base_in = base.clone();
     let v2_answers: Arc<std::sync::atomic::AtomicU32> = Arc::default();
     let v2_in = v2_answers.clone();
+    let caps: Arc<std::sync::atomic::AtomicU8> = Arc::default();
+    let (caps_in, caps_h) = (caps.clone(), caps.clone());
     let port_in = name.clone();
     let input = input
         .connect(
@@ -2951,6 +2967,12 @@ fn open(name: &str, shared: Arc<Mutex<Shared>>, played: Arc<Mutex<keys::Played>>
                         ctx.request_repaint();
                     }
                 }
+                if let Some((k, name, v)) = knobs::knob_label(m) {   // the v2 panel: what a knob does now
+                    if s.knob_labels[k].as_ref() != Some(&(name.clone(), v)) {
+                        s.knob_labels[k] = Some((name, v));
+                        ctx.request_repaint();
+                    }
+                }
                 if let Some(b) = birds::shown_msg(m) {     // BIG SCREEN BIRDS OF THE WORLD: the bird on show, for the spyglass
                     birds::set_shown(b);
                     ctx.request_repaint();
@@ -2977,6 +2999,7 @@ fn open(name: &str, shared: Arc<Mutex<Shared>>, played: Arc<Mutex<keys::Played>>
                 match s.v2.apply(m) {
                     bigscreen2::Got::Info => {
                         v2_in.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                        caps_in.store(s.v2.caps, std::sync::atomic::Ordering::Relaxed);
                     }
                     bigscreen2::Got::Painted => ctx.request_repaint_after(bigscreen2::SHOW_AFTER),
                     bigscreen2::Got::Frame => {
@@ -3028,8 +3051,8 @@ fn open(name: &str, shared: Arc<Mutex<Shared>>, played: Arc<Mutex<keys::Played>>
     let (st, lo, out) = (stop.clone(), lost.clone(), output.clone());
     let fb_h = fb.clone();
     let port_h = name.clone();
-    std::thread::spawn(move || hellos(port_h, out, st, lo, base, v2_answers, fb_h));
-    Some(Link { name, _input: input, out: output, opened: Instant::now(), stop, lost, fb, played: own, picked })
+    std::thread::spawn(move || hellos(port_h, out, st, lo, base, v2_answers, fb_h, caps_h));
+    Some(Link { name, _input: input, out: output, opened: Instant::now(), stop, lost, fb, played: own, picked, caps })
 }
 
 impl App {
@@ -3484,8 +3507,10 @@ impl eframe::App for App {
         }
         if self.knobs_on && !showing_help && !stale {
             let links: Vec<&Link> = { let mut v: Vec<&Link> = self.link.iter().collect(); if self.locked { v.extend(self.others.iter().filter_map(|u| u.link.as_ref())); } v };
+            self.knobs.labels = self.shared.lock().unwrap().knob_labels.clone();
+            let tall = if self.knobs.labels.iter().any(|l| l.is_some()) { 152.0 } else { 130.0 };
             let knobs = &mut self.knobs;
-            egui::TopBottomPanel::bottom("knobs").exact_height(130.0).show_separator_line(false)
+            egui::TopBottomPanel::bottom("knobs").exact_height(tall).show_separator_line(false)
                 .frame(egui::Frame::new().fill(Color32::from_gray(18)).inner_margin(egui::Margin::same(6)))
                 .show(ctx, |ui| knobs::knobs_ui(ui, knobs, &mut |m| {
                     // to the FM-1 picked, or every one while locked

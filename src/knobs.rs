@@ -80,8 +80,10 @@ pub struct Lights {
 }
 
 /// The lights, if this is Key Lights (with or without the glows).
+/// Version 1's (`'F' 'S' 05`) or the v2 panel's (`'B' 'S' 05`, the same bytes).
 pub fn lights(m: &[u8]) -> Option<Lights> {
-    if !(m.len() == 12 || m.len() == 18) || m[..5] != [0xF0, 0x7D, b'F', b'S', 5] || m[m.len() - 1] != 0xF7 {
+    if !(m.len() == 12 || m.len() == 18) || m[0] != 0xF0 || m[1] != 0x7D || !(m[2] == b'F' || m[2] == b'B') || m[3] != b'S'
+        || m[4] != 5 || m[m.len() - 1] != 0xF7 {
         return None;
     }
     let k = |at: usize| ((m[at] as u32 & 127) | (m[at + 1] as u32 & 127) << 7 | (m[at + 2] as u32 & 127) << 14
@@ -95,6 +97,28 @@ pub fn lights(m: &[u8]) -> Option<Lights> {
     Some(l)
 }
 
+/// The v2 panel's knob name and value: `F0 7D 'B' 'S' 08 <knob> <value (14)> <len> <name...> F7`.
+pub fn knob_label(m: &[u8]) -> Option<(usize, String, u16)> {
+    if m.len() < 10 || m[..5] != [0xF0, 0x7D, b'B', b'S', 8] || m[m.len() - 1] != 0xF7 {
+        return None;
+    }
+    let (k, v, n) = (m[5] as usize, m[6] as u16 & 127 | (m[7] as u16 & 127) << 7, m[8] as usize);
+    if k >= NAMES.len() || n > 12 || m.len() != 10 + n {
+        return None;
+    }
+    let name: String = m[9..9 + n].iter().map(|&b| if (32..127).contains(&b) { b as char } else { ' ' }).collect();
+    Some((k, name.trim().to_string(), v))
+}
+
+/// A panel message (`'F' 'S'` 04 / 06 / 07) for a firmware that speaks the v2 panel: the same bytes with `'B' 'S'`.
+pub fn to_v2(m: &[u8]) -> Vec<u8> {
+    let mut v = m.to_vec();
+    if v.len() == 8 && v[..4] == [0xF0, 0x7D, b'F', b'S'] && matches!(v[4], 4 | 6 | 7) {
+        v[2] = b'B';
+    }
+    v
+}
+
 /// What the knobs show, and drags not yet a whole click.
 pub struct Knobs {
     left: [f32; 8],
@@ -103,11 +127,13 @@ pub struct Knobs {
     master_sent: Option<(u16, Instant)>,
     /// The knob a Contour Shuttle turns (shuttle.rs): ringed in yellow, so it's easy to see which.
     pub shuttle: Option<usize>,
+    /// What each knob does now and its value, from a firmware that sends them (the v2 panel's 08).
+    pub labels: [Option<(String, u16)>; 8],
 }
 
 impl Default for Knobs {
     fn default() -> Self {
-        Knobs { left: [0.0; 8], angle: [0.0; 8], master: 512.0, master_sent: None, shuttle: None }
+        Knobs { left: [0.0; 8], angle: [0.0; 8], master: 512.0, master_sent: None, shuttle: None, labels: Default::default() }
     }
 }
 
@@ -180,10 +206,15 @@ pub fn knobs_ui(ui: &mut egui::Ui, k: &mut Knobs, send: &mut dyn FnMut(&[u8])) {
         let a = k.angle[i] - std::f32::consts::FRAC_PI_2;
         p.line_segment([c + vec2(a.cos(), a.sin()) * r * 0.25, c + vec2(a.cos(), a.sin()) * r * 0.9],
             Stroke::new((r * 0.12).max(3.0), Color32::from_rgb(255, 200, 90)));
-        p.text(Pos2::new(c.x, c.y + r + 6.0), Align2::CENTER_TOP, NAMES[i], FontId::proportional((r * 0.32).clamp(11.0, 18.0)),
-            Color32::from_gray(200));
+        let fs = (r * 0.32).clamp(11.0, 18.0);
+        p.text(Pos2::new(c.x, c.y + r + 6.0), Align2::CENTER_TOP, NAMES[i], FontId::proportional(fs), Color32::from_gray(200));
+        if let Some((name, v)) = &k.labels[i] {     // what it does now (from the firmware): big and yellow, under it
+            p.text(Pos2::new(c.x, c.y + r + 8.0 + fs), Align2::CENTER_TOP, format!("{name} {v}"), FontId::proportional(fs),
+                Color32::from_rgb(255, 214, 10));
+        }
     }
-    ui.advance_cursor_after_rect(Rect::from_min_size(area.min, vec2(area.width(), (r * 2.0 + 34.0).min(area.height()))));
+    let extra = if k.labels.iter().any(|l| l.is_some()) { 22.0 } else { 0.0 };
+    ui.advance_cursor_after_rect(Rect::from_min_size(area.min, vec2(area.width(), (r * 2.0 + 34.0 + extra).min(area.height()))));
 }
 
 /// The 27 keys (bit k = key k, F3 .. G5) the notes being played fall on: notes outside the FM-1's keys folded in by
@@ -344,6 +375,9 @@ mod tests {
         assert_eq!(lights(&m), Some(Lights { keys: 1 | 1 << 26, btns: 1 | 1 << 13, ..Default::default() }));
         assert_eq!(lights(&m[..11]), None);
         let g = [0xF0, 0x7D, b'F', b'S', 5, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 1, 0xF7];
+        let mut gb = g;
+        gb[2] = b'B';
+        assert_eq!(lights(&gb), lights(&g)); // the v2 panel's lights: the same bytes
         assert_eq!(lights(&g), Some(Lights { glow_keys: 2, glow_btns: 1 << 7, ..Default::default() }));
     }
 
@@ -351,5 +385,18 @@ mod tests {
     fn folds_played_notes() {
         assert_eq!(played_keys(&[53, 79]), 1 | 1 << 26);
         assert_eq!(played_keys(&[41, 91, 36]), 1 | 1 << 26 | 1 << 7); // F2 -> F3, G6 -> G5, C2 -> C4
+    }
+
+    #[test]
+    fn v2_panel() {
+        assert_eq!(to_v2(&turn(2, 1)), vec![0xF0, 0x7D, b'B', b'S', 4, 2, 1, 0xF7]);
+        assert_eq!(to_v2(&press(14, true)), vec![0xF0, 0x7D, b'B', b'S', 7, 14, 1, 0xF7]);
+        assert_eq!(to_v2(&master(1023)), vec![0xF0, 0x7D, b'B', b'S', 6, 127, 7, 0xF7]);
+        let mut m = vec![0xF0, 0x7D, b'B', b'S', 8, 2, 64, 0, 6];
+        m.extend_from_slice(b"CUTOFF");
+        m.push(0xF7);
+        assert_eq!(knob_label(&m), Some((2, "CUTOFF".into(), 64)));
+        m[8] = 5;
+        assert_eq!(knob_label(&m), None); // (a wrong length)
     }
 }
