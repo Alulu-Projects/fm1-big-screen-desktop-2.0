@@ -24,7 +24,32 @@ pub enum Layout {
 const ARTURIA: ([u8; 8], [u8; 4]) = ([74, 71, 76, 77, 93, 18, 19, 16], [82, 83, 85, 17]);
 const DAW: ([u8; 8], [u8; 4]) = ([86, 87, 89, 90, 110, 111, 116, 117], [14, 15, 30, 31]);
 /// The transport, as Mackie Control notes: Rewind, Forward, Stop, Play, Record, then the arrows.
-const MACKIE: [(u8, &str); 9] = [(91, "<<"), (92, ">>"), (93, "Stop"), (94, "Play"), (95, "Rec"), (96, "Up"), (97, "Down"), (98, "Left"), (99, "Right")];
+const MACKIE: [(u8, &str); 10] = [(91, "<<"), (92, ">>"), (93, "Stop"), (94, "Play"), (95, "Rec"), (96, "Up"), (97, "Down"), (98, "Left"), (99, "Right"), (100, "Center")];
+
+/// What the keyboard's own transport buttons do on the FM-1 (a Keystation 49 MK3's eight, as tried on one):
+/// Stop, Play and Rec as on screen; Up and Down turn SELECT (along the choices), Left and Right turn PRESETS
+/// (the sound before / after), and the middle button presses SEL (select or confirm).
+fn transport_ask(name: &str) -> Option<Ask> {
+    Some(match name {
+        "Stop" => Ask::Stop,
+        "Play" => Ask::Play,
+        "Rec" => Ask::Record,
+        "Up" => Ask::Turn(0, -1),
+        "Down" => Ask::Turn(0, 1),
+        "Left" => Ask::Turn(6, -1),
+        "Right" => Ask::Turn(6, 1),
+        "Center" => Ask::Tap(3),
+        _ => return None,
+    })
+}
+
+/// The keyboard's own button presses, waiting for the app to send them on (they come on MIDI's thread).
+static PRESSED: Mutex<Vec<Ask>> = Mutex::new(Vec::new());
+
+/// The transport buttons pressed on the keyboards since last asked: for the FM-1.
+pub fn take_pressed() -> Vec<Ask> {
+    std::mem::take(&mut *PRESSED.lock().unwrap())
+}
 /// The MiniLab's, with Shift and pads 4 to 8 in its DAW program.
 const ML_TRANSPORT: [(u8, &str); 5] = [(105, "Loop"), (106, "Stop"), (107, "Play"), (108, "Rec"), (109, "Tap")];
 
@@ -206,6 +231,14 @@ impl Controls {
                 let Some(&(_, name)) = MACKIE.iter().find(|t| t.0 == a) else { return false };
                 if b > 0 {
                     self.press(name);
+                    // what it moves on the FM-1, under its name on the little screen
+                    let does = match name { "Up" | "Down" => "SELECT", "Left" | "Right" => "PRESETS", "Center" => "SEL", _ => "" };
+                    if !does.is_empty() {
+                        self.say(tr(name).into(), does.into());
+                    }
+                    if let Some(a) = transport_ask(name) {
+                        PRESSED.lock().unwrap().push(a);
+                    }
                 }
             }
             0x90 if b > 0 => {
@@ -315,12 +348,17 @@ fn slider(ui: &mut egui::Ui, r: Rect, label: &str, v: Option<f32>, centre: bool,
 }
 
 /// What the keyboard's panel asks of the app.
+#[derive(Debug)]
 pub enum Ask {
     /// A MIDI message for the FM-1, as if the keyboard had sent it.
     Send([u8; 3]),
     Play,
     Stop,
     Record,
+    /// Turn the FM-1's knob (0 SELECT .. 6 PRESETS) by clicks.
+    Turn(u8, i32),
+    /// Press and let go of the FM-1's button (its id, as knobs::BUTTONS: 3 SEL).
+    Tap(u8),
     /// The keyboard (its port) now plays this FM-1 track (1, 2, 3, 10 drums, keys::APP_SOUND the app's sound), or
     /// none (back to the Keys menu's channel).
     Track(String, Option<u8>),
@@ -601,6 +639,18 @@ mod tests {
         assert_eq!((k.head.as_str(), k.value.as_str()), ("Pad 2 B", "90"));
         k.feed(&[0x90, 60, 80], false);
         assert_eq!((k.head.as_str(), k.value.as_str()), ("C4", "80"));
+    }
+
+    #[test]
+    fn the_keystations_buttons_work_the_fm1() {
+        let mut k = Controls::new("Keystation 49 MK3 (USB MIDI)");
+        take_pressed();
+        for n in [94, 96, 98, 100, 0x10] {
+            k.feed(&[0x90, n, 127], true);
+            k.feed(&[0x90, n, 0], true);       // (let go: nothing more)
+        }
+        let got: Vec<String> = take_pressed().iter().map(|a| format!("{:?}", a)).collect();
+        assert_eq!(got, ["Play", "Turn(0, -1)", "Turn(6, -1)", "Tap(3)"]);
     }
 
     #[test]

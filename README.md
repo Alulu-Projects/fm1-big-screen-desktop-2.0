@@ -42,6 +42,10 @@ On the other end, my app catches the screen and makes it readable: as big as you
 high-contrast colours if you want, with the spyglass for notes and chords beside it. FM-1 Big Screen runs on Mac, Windows,
 Linux and Android, and iPhone and iPad are coming.
 
+### New in 1.3.64: the Keystation's own buttons work the FM-1
+
+On a Keystation 49 MK3, the buttons on its top left now do something on the FM-1, not only light up on screen: **Play**, **Stop** and **Rec** start, stop and record; **Up** and **Down** turn SELECT (on SLOOP's main page that's the tempo; on other pages it moves along the choices); **Left** and **Right** turn PRESETS (the sound before or after); the **middle** button presses SEL. The panel's little screen says what each one moved.
+
 ### New in 1.3.63: finds the FM-1 every time
 
 If the FM-1 or your keyboards weren't found when the app opened (this can happen right after an update or after another copy quits), the app now keeps looking every second instead of saying "FM-1: not found" until restarted.

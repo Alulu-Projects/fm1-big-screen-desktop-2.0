@@ -956,6 +956,10 @@ impl App {
                 return;
             }
         }
+        // the keyboard's own transport buttons (a Keystation's Stop, Play, Rec, arrows): on to the FM-1
+        for a in controls::take_pressed() {
+            self.control_asked(a);
+        }
         if self.looked.is_none_or(|t| now - t >= Duration::from_secs(1)) {
             self.looked = Some(now);
             // The MIDI connection is made again if it failed or sees no ports at all (CoreMIDI can refuse the first
@@ -1708,6 +1712,12 @@ impl App {
                 self.tap(PLAY);
             }
             controls::Ask::Record => self.tap(REC),
+            controls::Ask::Tap(id) => self.tap(id),
+            controls::Ask::Turn(k, n) => {
+                for l in self.targets() {
+                    l.send_remote(&knobs::turn(k, n), |p| p.turn(k, n));
+                }
+            }
             _ => {}
         }
     }
