@@ -2601,6 +2601,18 @@ impl App {
                     self.toggle_sound(&id, false);
                 }
             }
+            // each sound from this computer: how much memory it holds (a level) and how it's made
+            for u in mellotron::usage() {
+                let mb = u.bytes as f32 / 1_048_576.0;
+                Self::fit(ui, 230.0);
+                ui.vertical(|ui| {
+                    ui.spacing_mut().item_spacing.y = 2.0;
+                    ui.label(egui::RichText::new(format!("{} {mb:.1} MB \u{00B7} {}", u.name, tr(u.short))).size(13.0).color(Color32::from_gray(170)));
+                    // the level: full at 100 MB (GeneralUser GS is about 30, a sound of 35 notes 5 to 25)
+                    let level = (mb / 100.0).clamp(0.02, 1.0);
+                    ui.add(egui::ProgressBar::new(level).desired_width(220.0).desired_height(8.0).fill(Color32::from_rgb(201, 160, 72)));
+                }).response.on_hover_text(format!("{}: {}. {}", trf("{} MB of memory", &[&format!("{mb:.1}")]), tr(u.how), trf("{} notes sounding now", &[&u.sounding])));
+            }
             if hear_fm1 != self.fm1_with_mellotron {
                 self.fm1_with_mellotron = hear_fm1;
                 self.apply_fm1_light();
@@ -2792,67 +2804,6 @@ impl App {
                         self.store();
                     }
                 }).response.on_hover_text(tr("Concert pitch: the A above middle C"));
-            }
-            // Tracks: each keyboard plays its own FM-1 track (SLOOP: channel 1, 2, 3 = track 1, 2, 3; 10 the drums).
-            // Its name over four buttons; the lit one is its track; tap it again and it goes back to the Keys menu's channel.
-            {
-                // only the keyboards plugged in right now (one keyboard: one row; unplug it and its row goes)
-                let here = keys::plugged_in();
-                let mut playing: Vec<String> = self.keys.iter().chain(self.more_keys.iter()).map(|k| k.name.clone()).filter(|n| here.contains(n)).collect();
-                playing.dedup();
-                if !playing.is_empty() { ui.ctx().request_repaint_after(std::time::Duration::from_millis(1200)); }
-                let mut moved = false;
-                for port in &playing {
-                    Self::fit(ui, if self.mellotron_sound.is_empty() { 190.0 } else { 250.0 });
-                    ui.vertical(|ui| {
-                        ui.spacing_mut().item_spacing = egui::vec2(3.0, 2.0);
-                        let name = port.split(|c: char| c == ' ' || c == '(').find(|w| !w.is_empty()).unwrap_or(port);
-                        let mut map = keys::KB_CHANNEL.lock().unwrap();
-                        let cur = map.get(port).copied();
-                        let app = self.mellotron_sound.clone();
-                        let app_name = mellotron::label_of(&app);
-                        // where its sound comes from, said plainly
-                        let says = match cur {
-                            Some(keys::APP_SOUND) => trf("{} (this computer)", &[&app_name]),
-                            Some(10) => tr("FM-1 drums").to_string(),
-                            Some(c) => trf("FM-1 track {}", &[&c]),
-                            None if app.is_empty() => tr("FM-1").to_string(),
-                            None if self.fm1_with_mellotron => trf("FM-1 + {}", &[&app_name]),
-                            None => trf("{} (this computer)", &[&app_name]),
-                        };
-                        // the keyboard's name in a brass frame, then where its sound comes from
-                        let brass = Color32::from_rgb(201, 160, 72);
-                        ui.horizontal(|ui| {
-                            egui::Frame::new()
-                                .stroke(egui::Stroke::new(1.5_f32, brass))
-                                .corner_radius(5.0)
-                                .fill(Color32::from_rgb(34, 28, 16))
-                                .inner_margin(egui::Margin::symmetric(6, 1))
-                                .show(ui, |ui| { ui.label(egui::RichText::new(name).size(13.0).strong().color(Color32::from_rgb(236, 206, 140))); });
-                            ui.label(egui::RichText::new(says).size(13.0).color(Color32::from_gray(170)));
-                        });
-                        ui.horizontal(|ui| {
-                            let mut choices: Vec<(u8, String)> = vec![(1, "1".into()), (2, "2".into()), (3, "3".into()), (10, "Dr".into())];
-                            if !app.is_empty() { choices.push((keys::APP_SOUND, app_name.clone())); }
-                            for (c, txt) in choices {
-                                let on = cur == Some(c);
-                                let b = egui::Button::new(egui::RichText::new(txt).size(15.0).strong()).selected(on).min_size(egui::vec2(32.0, 26.0));
-                                let tip = match c { 10 => tr("The FM-1's drum track (channel 10)").to_string(), keys::APP_SOUND => trf("{}, played by this computer (not the FM-1)", &[&app_name]), c => trf("The FM-1's track {} (channel {})", &[&c, &c]) };
-                                if ui.add(b).on_hover_text(tip).clicked() {
-                                    if on { map.remove(port); } else { map.insert(port.clone(), c); }
-                                    moved = true;
-                                }
-                            }
-                        });
-                    }).response.on_hover_text(tr("The FM-1 track this keyboard plays: its own sound"));
-                }
-                if moved {
-                    if let Some(o) = self.keys_out.lock().unwrap().clone() {
-                        keys::silence(&o);   // (nothing left hanging on the old track)
-                    }
-                    self.apply_fm1_light();
-                    self.store();
-                }
             }
             // Volume Clamping (volclamp.rs), when the firmware has it: OFF or 10..95 %, and a red light while it's on
             if let Some(cur) = self.vol_clamp() {
@@ -3771,8 +3722,18 @@ impl eframe::App for App {
                     let r = fit(area);
                     let left = Rect::from_min_max(area.min, egui::pos2(r.left(), area.bottom()));
                     let right = Rect::from_min_max(egui::pos2(r.right(), area.top()), area.max);
+                    *controls::APP_SOUND_NAME.lock().unwrap() = if self.mellotron_sound.is_empty() { String::new() } else { mellotron::label_of(&self.mellotron_sound) };
                     for a in controls::ui(ui, left, right) {
-                        self.control_asked(a);
+                        if let controls::Ask::Track(port, c) = a {
+                            match c { Some(c) => { keys::KB_CHANNEL.lock().unwrap().insert(port, c); } None => { keys::KB_CHANNEL.lock().unwrap().remove(&port); } }
+                            if let Some(o) = self.keys_out.lock().unwrap().clone() {
+                                keys::silence(&o);   // (nothing left hanging on the old track)
+                            }
+                            self.apply_fm1_light();
+                            self.store();
+                        } else {
+                            self.control_asked(a);
+                        }
                     }
                 }
                 // Always a way back that doesn't need the bar, which hides itself.

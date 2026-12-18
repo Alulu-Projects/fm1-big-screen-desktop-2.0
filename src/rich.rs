@@ -86,6 +86,11 @@ fn path() -> Option<std::path::PathBuf> {
     Some(crate::mellotron::sounds_dir()?.join(ID).join(FILE))
 }
 
+/// The SoundFont's size: it's read whole into memory while Rich plays.
+pub fn bytes() -> u64 {
+    path().and_then(|p| std::fs::metadata(p).ok()).map(|m| m.len()).unwrap_or(0)
+}
+
 /// GeneralUser GS is on this computer.
 pub fn downloaded() -> bool {
     path().is_some_and(|p| std::fs::metadata(p).is_ok_and(|m| m.len() > 1_000_000))

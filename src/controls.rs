@@ -321,6 +321,51 @@ pub enum Ask {
     Play,
     Stop,
     Record,
+    /// The keyboard (its port) now plays this FM-1 track (1, 2, 3, 10 drums, keys::APP_SOUND the app's sound), or
+    /// none (back to the Keys menu's channel).
+    Track(String, Option<u8>),
+}
+
+/// The app's own sound picked in Sound ("Violin"; empty: none), for the panel's track buttons.
+pub static APP_SOUND_NAME: Mutex<String> = Mutex::new(String::new());
+
+/// Room the track buttons take at a panel's foot.
+const TRACK_H: f32 = 62.0;
+
+/// At a panel's foot: where this keyboard's sound comes from, and big buttons to pick it (1 2 3 Dr: the FM-1's
+/// tracks; the app's sound when one is picked). The lit one is its track; tap it again: off.
+fn track_row(ui: &mut egui::Ui, k: &Controls, r: Rect, ask: &mut Vec<Ask>) {
+    let cur = crate::keys::KB_CHANNEL.lock().unwrap().get(&k.port).copied();
+    let app = APP_SOUND_NAME.lock().unwrap().clone();
+    let says = match cur {
+        Some(crate::keys::APP_SOUND) => trf("Plays: {} (this computer)", &[&app]),
+        Some(10) => tr("Plays: FM-1 drums").to_string(),
+        Some(c) => trf("Plays: FM-1 track {}", &[&c]),
+        None => tr("Plays: as Keys says").to_string(),
+    };
+    let p = ui.painter().clone();
+    let fit = |s: &str, size: f32| {
+        let g = p.layout_no_wrap(s.to_string(), FontId::proportional(size), Color32::WHITE);
+        size * (r.width() / g.size().x).min(1.0)
+    };
+    p.text(r.center_top(), Align2::CENTER_TOP, &says, FontId::proportional(fit(&says, 14.0)), Color32::from_rgb(236, 206, 140));
+    let mut choices: Vec<(u8, String)> = vec![(1, "1".into()), (2, "2".into()), (3, "3".into()), (10, "Dr".into())];
+    if !app.is_empty() {
+        choices.push((crate::keys::APP_SOUND, app.split_whitespace().next().unwrap_or(&app).to_string()));
+    }
+    let n = choices.len() as f32;
+    let gap = 4.0;
+    let w = (r.width() - gap * (n - 1.0)) / n;
+    for (i, (c, txt)) in choices.into_iter().enumerate() {
+        let b = Rect::from_min_size(egui::pos2(r.left() + i as f32 * (w + gap), r.top() + 22.0), vec2(w, 36.0));
+        let on = cur == Some(c);
+        let size = if txt.len() > 3 { 12.0 } else { 16.0 };
+        let btn = egui::Button::new(egui::RichText::new(&txt).size(size).strong()).selected(on).wrap_mode(egui::TextWrapMode::Truncate);
+        let tip = match c { 10 => tr("The FM-1's drum track").to_string(), crate::keys::APP_SOUND => trf("{}, played by this computer", &[&app]), c => trf("The FM-1's track {}", &[&c]) };
+        if ui.scope(|ui| { ui.spacing_mut().button_padding.x = 1.0; ui.put(b, btn) }).inner.on_hover_text(tip).clicked() {
+            ask.push(Ask::Track(k.port.clone(), if on { None } else { Some(c) }));
+        }
+    }
 }
 
 /// The controls in `left` and the little screen in `right`, the rooms at the sides of the FM-1's screen.
@@ -337,11 +382,13 @@ pub fn ui(ui: &mut egui::Ui, left: Rect, right: Rect) -> Vec<Ask> {
             let strip = Rect::from_min_max(egui::pos2(a.left(), a.bottom() - 74.0), a.max);
             let p = ui.painter().clone();
             brass_name(&p, a.center_top(), &k.name, a.width());
-            let body = Rect::from_min_max(a.min + vec2(0.0, 34.0), egui::pos2(a.right(), strip.top() - 8.0));
+            let tracks = Rect::from_min_max(egui::pos2(a.left(), strip.top() - 8.0 - TRACK_H), egui::pos2(a.right(), strip.top() - 8.0));
+            let body = Rect::from_min_max(a.min + vec2(0.0, 34.0), egui::pos2(a.right(), tracks.top() - 6.0));
             match k.layout {
                 Layout::MiniLab => minilab(ui, k, body, &mut ask),
                 _ => wheels(ui, k, body, &mut ask),
             }
+            track_row(ui, k, tracks, &mut ask);
             little_strip(ui, k, strip);
             if k.button.is_some_and(|(_, t)| t.elapsed() < FRESH) || k.at.is_some_and(|t| t.elapsed() < FRESH) {
                 ui.ctx().request_repaint_after(Duration::from_millis(150));
@@ -355,11 +402,13 @@ pub fn ui(ui: &mut egui::Ui, left: Rect, right: Rect) -> Vec<Ask> {
         let a = left.shrink2(vec2(10.0, 10.0));
         let p = ui.painter().clone();
         brass_name(&p, a.center_top(), &k.name, a.width());
-        let a = Rect::from_min_max(a.min + vec2(0.0, 34.0), a.max);
+        let tracks = Rect::from_min_max(egui::pos2(a.left(), a.bottom() - TRACK_H), a.max);
+        let a = Rect::from_min_max(a.min + vec2(0.0, 34.0), egui::pos2(a.right(), tracks.top() - 6.0));
         match k.layout {
             Layout::MiniLab => minilab(ui, k, a, &mut ask),
             _ => wheels(ui, k, a, &mut ask),
         }
+        track_row(ui, k, tracks, &mut ask);
     }
     if right.width() >= ROOM {
         little_screen(ui, k, right);

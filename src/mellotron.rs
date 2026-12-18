@@ -924,3 +924,34 @@ mod import_tests {
 pub fn label_of(sound: &str) -> String {
     sound.split(',').filter(|n| !n.is_empty()).map(|n| if n == crate::rich::ID { "Rich".to_string() } else { pretty(n) }).collect::<Vec<_>>().join(" + ")
 }
+
+/// One sound playing on this computer: how much memory it holds and how it's made (for the bar's meter).
+pub struct Usage {
+    pub name: String,
+    pub bytes: u64,
+    pub how: &'static str,
+    /// how it's made, in three or four words (on the bar)
+    pub short: &'static str,
+    pub sounding: usize,
+}
+
+/// The sounds playing now on this computer (empty: the FM-1 only).
+pub fn usage() -> Vec<Usage> {
+    let Some(e) = current().lock().unwrap().clone() else { return Vec::new() };
+    let en = e.lock().unwrap();
+    let sounding = en.voices.len();
+    let mut out = Vec::new();
+    for id in en.sound.split(',').filter(|n| !n.is_empty()) {
+        if id == crate::rich::ID {
+            out.push(Usage { name: label_of(id), bytes: crate::rich::bytes(), how: "a SoundFont: recordings of 128 instruments, played by a small synth", short: "SoundFont + synth", sounding });
+            continue;
+        }
+        let bytes = en.layer_ids.iter().position(|l| l == id).and_then(|i| en.layers.get(i))
+            .map(|set| set.iter().flatten().map(|d| d.len() as u64 * 2).sum()).unwrap_or(0);
+        let (how, short) = if id == "piano" { ("35 recorded piano notes, tuned as you play", "recorded piano, tuned") }
+            else if id.starts_with("fm") { ("FM synthesis, recorded ahead into 35 notes", "FM, recorded ahead") }
+            else { ("35 recorded notes, one per key, played like tape", "recorded notes, like tape") };
+        out.push(Usage { name: pretty(id), bytes, how, short, sounding });
+    }
+    out
+}
