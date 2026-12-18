@@ -478,6 +478,7 @@ struct App {
     dimmable: bool,
     /// Where the level row is while it shows: the mouse moving over it keeps it (the bar stays away).
     controls_saved_at: Instant,
+    last_saved_played: Option<String>,
     full_screen: bool,
     texture: Option<TextureHandle>,
     last_move: Instant,
@@ -689,6 +690,7 @@ impl App {
             dim_tint: Color32::WHITE,
             dimmable: false,
             controls_saved_at: Instant::now(),
+            last_saved_played: None,
             full_screen: false,
             texture: None,
             last_move: Instant::now(),
@@ -722,7 +724,7 @@ impl App {
                 saved["knobs"].as_bool().unwrap_or(false)
             },
             lights_on: saved["lights"].as_bool().unwrap_or(false),
-            lights_auto: { lookout::TUNING.store(saved["flavor"].as_u64().unwrap_or(0).min(lookout::TUNINGS.len() as u64 - 1) as u8, std::sync::atomic::Ordering::Relaxed); controls::remember(&saved["keyboard_controls"]); lookout::A4.store(saved["a4"].as_u64().unwrap_or(440).clamp(400, 480) as u16, std::sync::atomic::Ordering::Relaxed); false },
+            lights_auto: { lookout::TUNING.store(saved["flavor"].as_u64().unwrap_or(0).min(lookout::TUNINGS.len() as u64 - 1) as u8, std::sync::atomic::Ordering::Relaxed); controls::remember(&saved["keyboard_controls"]); *keys::LAST_PLAYED.lock().unwrap() = saved["last_played"].as_str().map(String::from); lookout::A4.store(saved["a4"].as_u64().unwrap_or(440).clamp(400, 480) as u16, std::sync::atomic::Ordering::Relaxed); false },
             knobs: knobs::Knobs::default(),
             #[cfg(feature = "debugger")]
             dbg: debugui::DebugUi::default(),
@@ -878,35 +880,26 @@ impl App {
         resp.on_hover_text(trf("The FM-1 is never louder than MASTER at {}% (its PLAY button glows red while it's on). Change it with Volume clamping in the app's buttons, or on the FM-1: hold ENV + LFO 1 s and turn MASTER", &[&pct]))
     }
 
-    /// The FM-1 screen's brightness: a thin, dim, upright slider (four stops) with a small sun on top; seldom used, so
-    /// it stays out of the way. Click a spot or drag; the level shows only while it's touched or pointed at.
-    fn dim_slider(&mut self, ui: &mut egui::Ui, h: f32) -> egui::Response {
-        let (r, resp) = ui.allocate_exact_size(vec2(30.0, h), egui::Sense::click_and_drag());
+    /// The FM-1 screen's brightness: a small, dim, sideways slider (four stops, dim on the left, bright on the right);
+    /// seldom used, so it stays quiet. Click a spot or drag.
+    fn dim_slider(&mut self, ui: &mut egui::Ui, w: f32) -> egui::Response {
+        let (r, resp) = ui.allocate_exact_size(vec2(w, 22.0), egui::Sense::click_and_drag());
         let near = resp.hovered() || resp.dragged();
-        let dim = if near { Color32::from_gray(150) } else { Color32::from_gray(70) };
+        let dim = if near { Color32::from_gray(170) } else { Color32::from_gray(110) };
         let p = ui.painter();
-        // the sun: a dot and eight short rays
-        let sun = egui::pos2(r.center().x, r.top() + 7.0);
-        p.circle_filled(sun, 3.0, dim);
-        for k in 0..8 {
-            let a = k as f32 * std::f32::consts::TAU / 8.0;
-            let d = vec2(a.cos(), a.sin());
-            p.line_segment([sun + d * 5.0, sun + d * 7.0], egui::Stroke::new(1.2_f32, dim));
-        }
-        // the rail, bottom (dim) to top (bright)
-        let (top, bottom) = (r.top() + 22.0, r.bottom() - 6.0);
-        let x = r.center().x;
-        let y_of = |i: usize| bottom - (bottom - top) * i as f32 / 3.0;
+        let (left, right) = (r.left() + 8.0, r.right() - 8.0);
+        let y = r.center().y;
+        let x_of = |i: usize| left + (right - left) * i as f32 / 3.0;
         let mut at = SCREEN_STOPS.iter().position(|&v| v >= self.screen_bright).unwrap_or(3);
         if let Some(q) = resp.interact_pointer_pos().filter(|_| resp.clicked() || resp.dragged()) {
-            at = (((bottom - q.y) / (bottom - top) * 3.0).round().clamp(0.0, 3.0)) as usize;
+            at = (((q.x - left) / (right - left) * 3.0).round().clamp(0.0, 3.0)) as usize;
         }
-        p.line_segment([egui::pos2(x, bottom), egui::pos2(x, top)], egui::Stroke::new(2.0_f32, Color32::from_gray(40)));
-        p.line_segment([egui::pos2(x, bottom), egui::pos2(x, y_of(at))], egui::Stroke::new(2.0_f32, dim));
+        p.line_segment([egui::pos2(left, y), egui::pos2(right, y)], egui::Stroke::new(3.0_f32, Color32::from_gray(55)));
+        p.line_segment([egui::pos2(left, y), egui::pos2(x_of(at), y)], egui::Stroke::new(3.0_f32, dim));
         for i in 0..4 {
-            p.circle_filled(egui::pos2(x, y_of(i)), 2.0, Color32::from_gray(if i <= at { 90 } else { 45 }));
+            p.circle_filled(egui::pos2(x_of(i), y), 3.0, Color32::from_gray(if i <= at { 120 } else { 60 }));
         }
-        p.circle_filled(egui::pos2(x, y_of(at)), 6.0, dim);
+        p.circle_filled(egui::pos2(x_of(at), y), 8.0, dim);
         if near {
             ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
         }
@@ -922,7 +915,7 @@ impl App {
     fn store(&self) {
         let Some(path) = settings_path() else { return };
         let _ = std::fs::create_dir_all(path.parent().unwrap());
-        let mut s = json!({ "look": self.look.key(), "screen_bright": self.screen_bright, "match_fm1": self.match_fm1, "keys": self.keys_choice, "all_keys": self.all_keys, "keys_channel": self.keys_channel, "minilab_declined": self.minilab_declined, "spyglass": self.glass_on, "mirror": self.mirror_on, "smooth": self.smooth_on, "spyglass_float": self.glass_float, "mellotron": self.mellotron_sound, "fm1_with_mellotron": self.fm1_with_mellotron, "sweeten": self.sweeten, "knobs": self.knobs_on, "lights": self.lights_on && !self.lights_auto, "keyboard_controls": controls::remembered(), "flavor": lookout::TUNING.load(std::sync::atomic::Ordering::Relaxed), "a4": lookout::A4.load(std::sync::atomic::Ordering::Relaxed), "rich_pick": *rich::PICK.lock().unwrap(), "last_firmware": self.last_firmware, "side_by_side": self.side_by_side, "fm1_port": self.port, "locked": self.locked, "language": i18n::choice(), "voice": self.sh_speak, "speak": self.speaker.on, "voice_level": voicefx::LEVEL.load(std::sync::atomic::Ordering::Relaxed), "double_sliders": [double::DELAY.load(std::sync::atomic::Ordering::Relaxed), double::DRIFT.load(std::sync::atomic::Ordering::Relaxed), double::LEVEL.load(std::sync::atomic::Ordering::Relaxed), double::WIDTH.load(std::sync::atomic::Ordering::Relaxed)] });
+        let mut s = json!({ "look": self.look.key(), "screen_bright": self.screen_bright, "match_fm1": self.match_fm1, "keys": self.keys_choice, "all_keys": self.all_keys, "keys_channel": self.keys_channel, "minilab_declined": self.minilab_declined, "spyglass": self.glass_on, "mirror": self.mirror_on, "smooth": self.smooth_on, "spyglass_float": self.glass_float, "mellotron": self.mellotron_sound, "fm1_with_mellotron": self.fm1_with_mellotron, "sweeten": self.sweeten, "knobs": self.knobs_on, "lights": self.lights_on && !self.lights_auto, "keyboard_controls": controls::remembered(), "last_played": *keys::LAST_PLAYED.lock().unwrap(), "flavor": lookout::TUNING.load(std::sync::atomic::Ordering::Relaxed), "a4": lookout::A4.load(std::sync::atomic::Ordering::Relaxed), "rich_pick": *rich::PICK.lock().unwrap(), "last_firmware": self.last_firmware, "side_by_side": self.side_by_side, "fm1_port": self.port, "locked": self.locked, "language": i18n::choice(), "voice": self.sh_speak, "speak": self.speaker.on, "voice_level": voicefx::LEVEL.load(std::sync::atomic::Ordering::Relaxed), "double_sliders": [double::DELAY.load(std::sync::atomic::Ordering::Relaxed), double::DRIFT.load(std::sync::atomic::Ordering::Relaxed), double::LEVEL.load(std::sync::atomic::Ordering::Relaxed), double::WIDTH.load(std::sync::atomic::Ordering::Relaxed)] });
         #[cfg(feature = "debugger")]
         {
             s["debugger_dark"] = json!(debugui::is_dark());
@@ -2731,11 +2724,15 @@ impl App {
                 self.repaint_all(); // repaint in the new look
                 self.store();
             }
-            // the FM-1's own screen, dimmed (dim_sync): a small upright slider with its name; "Match the FM-1" on a right-click
+            // the FM-1's own screen, dimmed (dim_sync): its name over a small slider; "Match the FM-1" on a right-click
             if self.dimmable {
                 Self::fit(ui, 140.0);
-                ui.label(egui::RichText::new(tr("FM-1 screen")).color(Color32::from_gray(150)));
-                let r = self.dim_slider(ui, 58.0);
+                let r = ui.vertical(|ui| {        // two rows: its name, then the slider
+                    ui.spacing_mut().item_spacing.y = 2.0;
+                    let pct = self.screen_bright as u32 * 100 / 16;
+                    ui.label(egui::RichText::new(trf("FM-1 screen {}%", &[&pct])).size(13.0).color(Color32::from_gray(150)));
+                    self.dim_slider(ui, 130.0)
+                }).inner;
                 let r = r.on_hover_text(trf("FM-1 screen: {}%. Dimmer for a dark stage or to rest it. Right-click: Match the FM-1", &[&(self.screen_bright as u32 * 100 / 16)]));
                 let before = self.match_fm1;
                 r.context_menu(|ui| {
@@ -3357,7 +3354,12 @@ impl eframe::App for App {
         }
         self.had_link = self.link.is_some();
         lookout::FM1_HERE.store(self.link.is_some(), std::sync::atomic::Ordering::Relaxed);
-        // a keyboard's knob or slider moved: saved (at most every 3 s), so it's as left at the next start
+        // a keyboard's knob or slider moved, or another keyboard played: saved (at most every 3 s), so it's as left at the next start
+        let last = keys::LAST_PLAYED.lock().unwrap().clone();
+        if last != self.last_saved_played {
+            controls::MOVED.store(true, std::sync::atomic::Ordering::Relaxed);
+            self.last_saved_played = last;
+        }
         if self.controls_saved_at.elapsed() > Duration::from_secs(3) && controls::MOVED.swap(false, std::sync::atomic::Ordering::Relaxed) {
             self.controls_saved_at = Instant::now();
             self.store();
