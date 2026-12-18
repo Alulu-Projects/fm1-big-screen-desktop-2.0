@@ -2461,8 +2461,6 @@ impl App {
             };
             let mut toggles: Vec<(String, bool)> = Vec::new();
             let mut only_fm1 = false;
-            let mut flavor_pick: Option<u8> = None;
-            let mut a4_moved = false;
             let (mut hear_fm1, mut sweeten_now, mut more) = (self.fm1_with_mellotron, self.sweeten, false);
             let mut new_pick = *rich::PICK.lock().unwrap();
             let pick_before = new_pick;
@@ -2533,26 +2531,6 @@ impl App {
                     .on_hover_text(tr("On: the FM-1's own sound as well. Off: only the sounds ticked above"));
                 ui.add_enabled(!picked.is_empty(), egui::Checkbox::new(&mut sweeten_now, tr("Sweeten")))
                     .on_hover_text(tr("As a good stereo makes it: a little warmth and air, soft saturation, stereo width and a small room"));
-                // the AIK Piano's flavor (it plays when no FM-1 or other synth is plugged in: the Lookout)
-                ui.separator();
-                ui.label(egui::RichText::new(tr("AIK Piano (plays when no synth is plugged in)")).strong().color(Color32::from_rgb(255, 210, 31)));
-                ui.label(tr("Tuning (also the Mellotron sounds)"));
-                let cur = lookout::TUNING.load(std::sync::atomic::Ordering::Relaxed);
-                let mut t = cur as usize;
-                ui.add(egui::Slider::new(&mut t, 0..=lookout::TUNINGS.len() - 1).show_value(false));
-                ui.label(egui::RichText::new(tr(lookout::TUNINGS[t])).size(16.0).color(Color32::WHITE));
-                if t != cur as usize {
-                    flavor_pick = Some(t as u8);
-                }
-                ui.label(tr("Concert pitch (A above middle C)"));
-                let a4 = lookout::A4.load(std::sync::atomic::Ordering::Relaxed);
-                let mut ci = lookout::CONCERT.iter().position(|&c| c == a4).unwrap_or(3);
-                ui.add(egui::Slider::new(&mut ci, 0..=lookout::CONCERT.len() - 1).show_value(false));
-                ui.label(egui::RichText::new(format!("A = {} Hz", lookout::CONCERT[ci])).size(16.0).color(Color32::WHITE));
-                if lookout::CONCERT[ci] != a4 {
-                    lookout::A4.store(lookout::CONCERT[ci], std::sync::atomic::Ordering::Relaxed);
-                    a4_moved = true;
-                }
                 ui.separator();
                 if ui.button(tr("Get sounds…")).clicked() {
                     more = true;
@@ -2561,13 +2539,6 @@ impl App {
             }).response.on_hover_text(tr("What you hear: the FM-1 alone, or one or several sounds from this computer as you play"));
             if only_fm1 {
                 self.set_mellotron(String::new());
-            }
-            if a4_moved {
-                self.store();
-            }
-            if let Some(f) = flavor_pick {
-                lookout::TUNING.store(f, std::sync::atomic::Ordering::Relaxed);
-                self.store();
             }
             for (id, on) in toggles {
                 self.toggle_sound(&id, on);
@@ -2742,6 +2713,37 @@ impl App {
                     ui.ctx().request_repaint();
                     self.store();
                 }
+            }
+            // the tuning and the concert pitch of the app's own sounds (AIK Piano, Mellotron): each its name over a small slider
+            {
+                use std::sync::atomic::Ordering::Relaxed;
+                Self::fit(ui, 200.0);
+                ui.vertical(|ui| {
+                    ui.spacing_mut().item_spacing.y = 2.0;
+                    ui.spacing_mut().slider_width = 180.0;
+                    let cur = lookout::TUNING.load(Relaxed) as usize;
+                    let mut t = cur;
+                    ui.label(egui::RichText::new(trf("Tuning: {}", &[&tr(lookout::SHORT[t])])).size(13.0).color(Color32::from_gray(150)));
+                    ui.add(egui::Slider::new(&mut t, 0..=lookout::TUNINGS.len() - 1).show_value(false))
+                        .on_hover_text(tr(lookout::TUNINGS[t]));
+                    if t != cur {
+                        lookout::TUNING.store(t as u8, Relaxed);
+                        self.store();
+                    }
+                }).response.on_hover_text(tr("The app's own sounds (AIK Piano, Mellotron). The FM-1 itself plays in regular tuning"));
+                Self::fit(ui, 140.0);
+                ui.vertical(|ui| {
+                    ui.spacing_mut().item_spacing.y = 2.0;
+                    ui.spacing_mut().slider_width = 120.0;
+                    let a4 = lookout::A4.load(Relaxed);
+                    let mut ci = lookout::CONCERT.iter().position(|&c| c == a4).unwrap_or(3);
+                    ui.label(egui::RichText::new(format!("A = {} Hz", lookout::CONCERT[ci])).size(13.0).color(Color32::from_gray(150)));
+                    ui.add(egui::Slider::new(&mut ci, 0..=lookout::CONCERT.len() - 1).show_value(false));
+                    if lookout::CONCERT[ci] != a4 {
+                        lookout::A4.store(lookout::CONCERT[ci], Relaxed);
+                        self.store();
+                    }
+                }).response.on_hover_text(tr("Concert pitch: the A above middle C"));
             }
             // Volume Clamping (volclamp.rs), when the firmware has it: OFF or 10..95 %, and a red light while it's on
             if let Some(cur) = self.vol_clamp() {
