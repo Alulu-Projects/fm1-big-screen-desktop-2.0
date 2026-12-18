@@ -724,7 +724,7 @@ impl App {
                 saved["knobs"].as_bool().unwrap_or(false)
             },
             lights_on: saved["lights"].as_bool().unwrap_or(false),
-            lights_auto: { lookout::TUNING.store(saved["flavor"].as_u64().unwrap_or(0).min(lookout::TUNINGS.len() as u64 - 1) as u8, std::sync::atomic::Ordering::Relaxed); controls::remember(&saved["keyboard_controls"]); *keys::LAST_PLAYED.lock().unwrap() = saved["last_played"].as_str().map(String::from); lookout::A4.store(saved["a4"].as_u64().unwrap_or(440).clamp(400, 480) as u16, std::sync::atomic::Ordering::Relaxed); false },
+            lights_auto: { lookout::TUNING.store(saved["flavor"].as_u64().unwrap_or(0).min(lookout::TUNINGS.len() as u64 - 1) as u8, std::sync::atomic::Ordering::Relaxed); controls::remember(&saved["keyboard_controls"]); if let Some(o) = saved["kb_channel"].as_object() { let mut m = keys::KB_CHANNEL.lock().unwrap(); for (k, v) in o { if let Some(c) = v.as_u64() { m.insert(k.clone(), c.min(16) as u8); } } } *keys::LAST_PLAYED.lock().unwrap() = saved["last_played"].as_str().map(String::from); lookout::A4.store(saved["a4"].as_u64().unwrap_or(440).clamp(400, 480) as u16, std::sync::atomic::Ordering::Relaxed); false },
             knobs: knobs::Knobs::default(),
             #[cfg(feature = "debugger")]
             dbg: debugui::DebugUi::default(),
@@ -915,7 +915,7 @@ impl App {
     fn store(&self) {
         let Some(path) = settings_path() else { return };
         let _ = std::fs::create_dir_all(path.parent().unwrap());
-        let mut s = json!({ "look": self.look.key(), "screen_bright": self.screen_bright, "match_fm1": self.match_fm1, "keys": self.keys_choice, "all_keys": self.all_keys, "keys_channel": self.keys_channel, "minilab_declined": self.minilab_declined, "spyglass": self.glass_on, "mirror": self.mirror_on, "smooth": self.smooth_on, "spyglass_float": self.glass_float, "mellotron": self.mellotron_sound, "fm1_with_mellotron": self.fm1_with_mellotron, "sweeten": self.sweeten, "knobs": self.knobs_on, "lights": self.lights_on && !self.lights_auto, "keyboard_controls": controls::remembered(), "last_played": *keys::LAST_PLAYED.lock().unwrap(), "flavor": lookout::TUNING.load(std::sync::atomic::Ordering::Relaxed), "a4": lookout::A4.load(std::sync::atomic::Ordering::Relaxed), "rich_pick": *rich::PICK.lock().unwrap(), "last_firmware": self.last_firmware, "side_by_side": self.side_by_side, "fm1_port": self.port, "locked": self.locked, "language": i18n::choice(), "voice": self.sh_speak, "speak": self.speaker.on, "voice_level": voicefx::LEVEL.load(std::sync::atomic::Ordering::Relaxed), "double_sliders": [double::DELAY.load(std::sync::atomic::Ordering::Relaxed), double::DRIFT.load(std::sync::atomic::Ordering::Relaxed), double::LEVEL.load(std::sync::atomic::Ordering::Relaxed), double::WIDTH.load(std::sync::atomic::Ordering::Relaxed)] });
+        let mut s = json!({ "look": self.look.key(), "screen_bright": self.screen_bright, "match_fm1": self.match_fm1, "keys": self.keys_choice, "all_keys": self.all_keys, "keys_channel": self.keys_channel, "kb_channel": keys::KB_CHANNEL.lock().unwrap().clone(), "minilab_declined": self.minilab_declined, "spyglass": self.glass_on, "mirror": self.mirror_on, "smooth": self.smooth_on, "spyglass_float": self.glass_float, "mellotron": self.mellotron_sound, "fm1_with_mellotron": self.fm1_with_mellotron, "sweeten": self.sweeten, "knobs": self.knobs_on, "lights": self.lights_on && !self.lights_auto, "keyboard_controls": controls::remembered(), "last_played": *keys::LAST_PLAYED.lock().unwrap(), "flavor": lookout::TUNING.load(std::sync::atomic::Ordering::Relaxed), "a4": lookout::A4.load(std::sync::atomic::Ordering::Relaxed), "rich_pick": *rich::PICK.lock().unwrap(), "last_firmware": self.last_firmware, "side_by_side": self.side_by_side, "fm1_port": self.port, "locked": self.locked, "language": i18n::choice(), "voice": self.sh_speak, "speak": self.speaker.on, "voice_level": voicefx::LEVEL.load(std::sync::atomic::Ordering::Relaxed), "double_sliders": [double::DELAY.load(std::sync::atomic::Ordering::Relaxed), double::DRIFT.load(std::sync::atomic::Ordering::Relaxed), double::LEVEL.load(std::sync::atomic::Ordering::Relaxed), double::WIDTH.load(std::sync::atomic::Ordering::Relaxed)] });
         #[cfg(feature = "debugger")]
         {
             s["debugger_dark"] = json!(debugui::is_dark());
@@ -2387,6 +2387,7 @@ impl App {
                 None => tr("Keys…").into(),
             };
             let (channel, mut picked) = (self.keys_channel, false);
+            let mut kb_moved = false;
             egui::ComboBox::from_id_salt("keys").selected_text(shown).width(200.0).show_ui(ui, |ui| {
                 let sources = keys::sources();
                 let open = self.keys.as_ref().map(|k| k.name.clone());
@@ -2414,7 +2415,45 @@ impl App {
                     ui.selectable_value(&mut self.keys_channel, c, trf("Channel {}", &[&c]));
                 }
                 ui.selectable_value(&mut self.keys_channel, 0, tr("As they come (each note on its own channel)"));
+                // each keyboard its own sound: the FM-1 track its notes play (SLOOP: channel 1, 2, 3 = track 1, 2, 3; 10 drums)
+                let playing: Vec<String> = self.keys.iter().chain(self.more_keys.iter()).map(|k| k.name.clone()).collect();
+                if !playing.is_empty() {
+                    ui.separator();
+                    ui.label(egui::RichText::new(tr("Each keyboard's sound (the FM-1 track it plays)")).strong());
+                    for port in &playing {
+                        let mut map = keys::KB_CHANNEL.lock().unwrap();
+                        let cur = map.get(port).copied();
+                        let label = |c: Option<u8>| match c {
+                            None => tr("As set above").to_string(),
+                            Some(1) => tr("Track 1 (channel 1)").to_string(),
+                            Some(2) => tr("Track 2 (channel 2)").to_string(),
+                            Some(3) => tr("Track 3 (channel 3)").to_string(),
+                            Some(10) => tr("Drums (channel 10)").to_string(),
+                            Some(0) => tr("As they come").to_string(),
+                            Some(c) => trf("Channel {}", &[&c]),
+                        };
+                        let mut pick = cur;
+                        ui.horizontal(|ui| {
+                            ui.label(port.split(" (").next().unwrap_or(port));
+                            egui::ComboBox::from_id_salt(("kb_ch", port.as_str())).selected_text(label(cur)).width(170.0).show_ui(ui, |ui| {
+                                for c in [None, Some(1u8), Some(2), Some(3), Some(10), Some(0)] {
+                                    ui.selectable_value(&mut pick, c, label(c));
+                                }
+                            });
+                        });
+                        if pick != cur {
+                            match pick { Some(c) => { map.insert(port.clone(), c); } None => { map.remove(port); } }
+                            kb_moved = true;
+                        }
+                    }
+                }
             });
+            if kb_moved {
+                if let Some(o) = self.keys_out.lock().unwrap().clone() {
+                    keys::silence(&o);   // (nothing left hanging on the old channel)
+                }
+                self.store();
+            }
             if picked || self.keys_channel != channel {
                 self.keys_changed = true;
                 self.looked = None; // connect it now

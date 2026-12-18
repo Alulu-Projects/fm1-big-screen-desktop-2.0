@@ -201,6 +201,10 @@ pub fn others(names: &[String], main: Option<&str>) -> Vec<String> {
     out
 }
 
+/// Each keyboard's own channel (its port: 1..16, 0 as they come), chosen in Keys: on SLOOP channel 1, 2, 3 play tracks
+/// 1, 2, 3 and 10 the drums, so each keyboard can play its own sound. A keyboard not here uses the Keys menu's "Send on".
+pub static KB_CHANNEL: Mutex<std::collections::BTreeMap<String, u8>> = Mutex::new(std::collections::BTreeMap::new());
+
 /// The keyboard a note was last played on (its port): the panel and the spyglass follow it.
 pub static LAST_PLAYED: Mutex<Option<String>> = Mutex::new(None);
 /// When a note was last played on each keyboard (its port): both panels show while two were played lately.
@@ -264,7 +268,8 @@ impl Keys {
                     if crate::controls::feed_port(&port_name, bytes, false) {
                         ctx.request_repaint();
                     }
-                    let pass = filter.pass(bytes, channel);
+                    let ch = KB_CHANNEL.lock().unwrap().get(&port_name).copied().unwrap_or(channel);
+                    let pass = filter.pass(bytes, ch);
                     if pass.is_empty() {
                         return;
                     }
