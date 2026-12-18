@@ -42,6 +42,24 @@ On the other end, my app catches the screen and makes it readable: as big as you
 high-contrast colours if you want, with the spyglass for notes and chords beside it. FM-1 Big Screen runs on Mac, Windows,
 Linux and Android, and iPhone and iPad are coming.
 
+### Coming next: each keyboard its own sound (in the code, not released yet)
+
+- **Each keyboard plays its own sound.** In each keyboard's panel beside the FM-1 screen, the buttons **1 2 3 Dr**
+  pick the FM-1 track it plays: on SLOOP, channel 1, 2 and 3 play tracks 1, 2 and 3 (AIK GRAND, WURLI, TAJ MAHAL
+  here) and channel 10 the drums. With a sound from this computer picked in **Sound** (Violin, say), a fifth button
+  plays that sound instead, on this computer only. Over the buttons it says where the sound comes from: *Plays: FM-1
+  track 1*, *Plays: Violin (this computer)*. Tap the lit button again to go back to the Keys menu's channel. The same
+  choice is at the top of **Keys**. Remembered. While a keyboard plays one of the FM-1's tracks, the FM-1 stays up even
+  with a sound from this computer on.
+- **Two keyboards plugged in: both panels, always**, one each side of the screen, nothing covering the screen. One
+  keyboard: one panel. A keyboard plugged in shows at once, before you play it; unplugged, its panel goes.
+- **Each keyboard's name in a brass frame**, over its panel and at the top of its little screen (*Keystation*,
+  *Arturia*).
+- **How each sound from this computer is made, and its memory:** on the bar, a gold level and a line such as
+  *Violin 23.6 MB · recorded notes, like tape* (35 recorded notes, one per key), *Rich 30 MB · SoundFont + synth*, or
+  *FM, recorded ahead*. Point at it for the whole story and how many notes are sounding.
+- In **Keys**, *Send on* (the channel) is a small menu of its own.
+
 ### New in 1.3.60 and 1.3.61: Big Screen version 2 with a panel, two keyboards, old tunings
 
 - **The screen goes out a new way** (David Konsumer's version 2, with SLOOP's new Big Screen build). Before, the FM-1
