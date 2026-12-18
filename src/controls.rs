@@ -336,8 +336,8 @@ pub fn ui(ui: &mut egui::Ui, left: Rect, right: Rect) -> Vec<Ask> {
             let a = at.shrink2(vec2(10.0, 10.0));
             let strip = Rect::from_min_max(egui::pos2(a.left(), a.bottom() - 74.0), a.max);
             let p = ui.painter().clone();
-            p.text(a.center_top(), Align2::CENTER_TOP, &k.name, FontId::proportional(17.0), Color32::from_gray(170));
-            let body = Rect::from_min_max(a.min + vec2(0.0, 30.0), egui::pos2(a.right(), strip.top() - 8.0));
+            brass_name(&p, a.center_top(), &k.name, a.width());
+            let body = Rect::from_min_max(a.min + vec2(0.0, 34.0), egui::pos2(a.right(), strip.top() - 8.0));
             match k.layout {
                 Layout::MiniLab => minilab(ui, k, body, &mut ask),
                 _ => wheels(ui, k, body, &mut ask),
@@ -354,8 +354,8 @@ pub fn ui(ui: &mut egui::Ui, left: Rect, right: Rect) -> Vec<Ask> {
     if left.width() >= ROOM {
         let a = left.shrink2(vec2(10.0, 10.0));
         let p = ui.painter().clone();
-        p.text(a.center_top(), Align2::CENTER_TOP, &k.name, FontId::proportional(17.0), Color32::from_gray(170));
-        let a = Rect::from_min_max(a.min + vec2(0.0, 30.0), a.max);
+        brass_name(&p, a.center_top(), &k.name, a.width());
+        let a = Rect::from_min_max(a.min + vec2(0.0, 34.0), a.max);
         match k.layout {
             Layout::MiniLab => minilab(ui, k, a, &mut ask),
             _ => wheels(ui, k, a, &mut ask),
@@ -435,6 +435,21 @@ fn wheels(ui: &mut egui::Ui, k: &mut Controls, a: Rect, ask: &mut Vec<Ask>) {
             ask.push(match name { "Stop" => Ask::Stop, "Play" => Ask::Play, _ => Ask::Record });
         }
     }
+}
+
+/// The keyboard's name over its panel, in a brass frame (as on the bar).
+fn brass_name(p: &egui::Painter, top: Pos2, name: &str, room: f32) {
+    let brass = Color32::from_rgb(201, 160, 72);
+    let mut size = 16.0;
+    let mut g = p.layout_no_wrap(name.to_string(), FontId::proportional(size), Color32::WHITE);
+    if g.size().x > room - 24.0 {
+        size *= (room - 24.0) / g.size().x;
+        g = p.layout_no_wrap(name.to_string(), FontId::proportional(size), Color32::WHITE);
+    }
+    let r = Rect::from_center_size(egui::pos2(top.x, top.y + 13.0), g.size() + vec2(16.0, 6.0));
+    p.rect_filled(r, 6.0, Color32::from_rgb(34, 28, 16));
+    p.rect_stroke(r, 6.0, Stroke::new(1.5_f32, brass), egui::StrokeKind::Inside);
+    p.text(r.center(), Align2::CENTER_CENTER, name, FontId::proportional(size), Color32::from_rgb(236, 206, 140));
 }
 
 /// The little screen, small: under a panel while both keyboards are shown.
