@@ -488,7 +488,19 @@ fn little_screen(ui: &egui::Ui, k: &Controls, right: Rect) {
     // at the top: whose screen it is ("Arturia" on a MiniLab, "Keystation" on a Keystation), as on the keyboard
     let top = k.mode.map(String::from).or_else(|| (k.layout == Layout::Keystation).then(|| "Keystation".to_string()));
     if let Some(m) = top {
-        text(c - vec2(0.0, r.height() * 0.34), &m, w * 0.17, Color32::WHITE);
+        // whose screen it is, in a brass frame (as the keyboard's name over its panel)
+        let brass = Color32::from_rgb(201, 160, 72);
+        let at = c - vec2(0.0, r.height() * 0.34);
+        let mut size = w * 0.15;
+        let mut g = p.layout_no_wrap(m.clone(), FontId::proportional(size), Color32::WHITE);
+        if g.size().x > w - 40.0 {
+            size *= (w - 40.0) / g.size().x;
+            g = p.layout_no_wrap(m.clone(), FontId::proportional(size), Color32::WHITE);
+        }
+        let b = Rect::from_center_size(at, g.size() + vec2(22.0, 6.0));
+        p.rect_filled(b, 8.0, Color32::from_rgb(34, 28, 16));
+        p.rect_stroke(b, 8.0, Stroke::new(2.0_f32, brass), egui::StrokeKind::Inside);
+        p.text(at, Align2::CENTER_CENTER, &m, FontId::proportional(size), Color32::from_rgb(236, 206, 140));
     }
     if k.at.is_none() {
         text(c, &k.name, w * 0.15, Color32::WHITE);
