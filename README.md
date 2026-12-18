@@ -44,6 +44,9 @@ Linux and Android, and iPhone and iPad are coming.
 
 ### Coming next: each keyboard its own sound (in the code, not released yet)
 
+Video: [FM-1 Big Screen - Features](https://youtu.be/xZdgauVCSk4) (one track per keyboard, the app's sitar, Ableton Live,
+FL Studio and GarageBand playing the FM-1 track by track, and FM-1 Knobs).
+
 - **Each keyboard plays its own sound.** In each keyboard's panel beside the FM-1 screen, the buttons **1 2 3 Dr**
   pick the FM-1 track it plays: on SLOOP, channel 1, 2 and 3 play tracks 1, 2 and 3 (AIK GRAND, WURLI, TAJ MAHAL
   here) and channel 10 the drums. With a sound from this computer picked in **Sound** (Violin, say), a fifth button
@@ -59,6 +62,16 @@ Linux and Android, and iPhone and iPad are coming.
   *Violin 23.6 MB · recorded notes, like tape* (35 recorded notes, one per key), *Rich 30 MB · SoundFont + synth*, or
   *FM, recorded ahead*. Point at it for the whole story and how many notes are sounding.
 - In **Keys**, *Send on* (the channel) is a small menu of its own.
+- **Panels fit a small window:** a slimmer little screen, the Keystation's transport buttons only when there is room,
+  the MiniLab's knobs scaled down (faders only with room), never over the track buttons.
+- **Your music program plays the FM-1, track by track.** On SLOOP a MIDI channel is a track (1, 2, 3 = tracks 1, 2,
+  3; 10 = drums), so Ableton Live, FL Studio or GarageBand can send each part to its own FM-1 track over USB. A part
+  sent to the **IAC bus** plays a sound from this computer (the Sitar, say) once you give the IAC bus its own sound in
+  Keys: Live's fifth track played the app's sitar in the video.
+- **FM-1 Knobs comes with FM-1 Big Screen, at no charge** (it was $15 on its own): the FM-1's knobs (select,
+  algorithm, the four big knobs, presets, master) inside Ableton Live 10 and 12, FL Studio and GarageBand. The
+  GarageBand/Logic plug-in now has a **TRACK** setting (1, 2, 3, or 10 for drums), so each GarageBand track plays its
+  own FM-1 track.
 
 ### New in 1.3.60 and 1.3.61: Big Screen version 2 with a panel, two keyboards, old tunings
 
