@@ -820,7 +820,7 @@ pub fn label() -> Option<String> {
     let en = e.lock().unwrap();
     let names: Vec<String> = en.sound.split(',').filter(|n| !n.is_empty()).map(|n| {
         if n == crate::rich::ID { format!("Rich {}", crate::rich::GM[crate::rich::program() as usize]) }
-        else if n == "piano" { format!("{} \u{00B7} {}", pretty(n), crate::i18n::tr(crate::lookout::SHORT[crate::lookout::TUNING.load(std::sync::atomic::Ordering::Relaxed) as usize % 4])) }
+        else if n == "piano" { format!("{} \u{00B7} {}", pretty(n), crate::i18n::tr(crate::lookout::SHORT[crate::lookout::TUNING.load(std::sync::atomic::Ordering::Relaxed) as usize % crate::lookout::SHORT.len()])) }
         else { pretty(n) }
     }).collect();
     Some(names.join(" + "))   // (who plays it is the spyglass's first line: lookout::keyboard_line)

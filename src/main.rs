@@ -722,7 +722,7 @@ impl App {
                 saved["knobs"].as_bool().unwrap_or(false)
             },
             lights_on: saved["lights"].as_bool().unwrap_or(false),
-            lights_auto: { lookout::TUNING.store(saved["flavor"].as_u64().unwrap_or(0).min(3) as u8, std::sync::atomic::Ordering::Relaxed); false },
+            lights_auto: { lookout::TUNING.store(saved["flavor"].as_u64().unwrap_or(0).min(lookout::TUNINGS.len() as u64 - 1) as u8, std::sync::atomic::Ordering::Relaxed); lookout::A4.store(saved["a4"].as_u64().unwrap_or(440).clamp(400, 480) as u16, std::sync::atomic::Ordering::Relaxed); false },
             knobs: knobs::Knobs::default(),
             #[cfg(feature = "debugger")]
             dbg: debugui::DebugUi::default(),
@@ -948,7 +948,7 @@ impl App {
     fn store(&self) {
         let Some(path) = settings_path() else { return };
         let _ = std::fs::create_dir_all(path.parent().unwrap());
-        let mut s = json!({ "look": self.look.key(), "screen_bright": self.screen_bright, "match_fm1": self.match_fm1, "keys": self.keys_choice, "all_keys": self.all_keys, "keys_channel": self.keys_channel, "minilab_declined": self.minilab_declined, "spyglass": self.glass_on, "mirror": self.mirror_on, "smooth": self.smooth_on, "spyglass_float": self.glass_float, "mellotron": self.mellotron_sound, "fm1_with_mellotron": self.fm1_with_mellotron, "sweeten": self.sweeten, "knobs": self.knobs_on, "lights": self.lights_on && !self.lights_auto, "flavor": lookout::TUNING.load(std::sync::atomic::Ordering::Relaxed), "rich_pick": *rich::PICK.lock().unwrap(), "last_firmware": self.last_firmware, "side_by_side": self.side_by_side, "fm1_port": self.port, "locked": self.locked, "language": i18n::choice(), "voice": self.sh_speak, "speak": self.speaker.on, "voice_level": voicefx::LEVEL.load(std::sync::atomic::Ordering::Relaxed), "double_sliders": [double::DELAY.load(std::sync::atomic::Ordering::Relaxed), double::DRIFT.load(std::sync::atomic::Ordering::Relaxed), double::LEVEL.load(std::sync::atomic::Ordering::Relaxed), double::WIDTH.load(std::sync::atomic::Ordering::Relaxed)] });
+        let mut s = json!({ "look": self.look.key(), "screen_bright": self.screen_bright, "match_fm1": self.match_fm1, "keys": self.keys_choice, "all_keys": self.all_keys, "keys_channel": self.keys_channel, "minilab_declined": self.minilab_declined, "spyglass": self.glass_on, "mirror": self.mirror_on, "smooth": self.smooth_on, "spyglass_float": self.glass_float, "mellotron": self.mellotron_sound, "fm1_with_mellotron": self.fm1_with_mellotron, "sweeten": self.sweeten, "knobs": self.knobs_on, "lights": self.lights_on && !self.lights_auto, "flavor": lookout::TUNING.load(std::sync::atomic::Ordering::Relaxed), "a4": lookout::A4.load(std::sync::atomic::Ordering::Relaxed), "rich_pick": *rich::PICK.lock().unwrap(), "last_firmware": self.last_firmware, "side_by_side": self.side_by_side, "fm1_port": self.port, "locked": self.locked, "language": i18n::choice(), "voice": self.sh_speak, "speak": self.speaker.on, "voice_level": voicefx::LEVEL.load(std::sync::atomic::Ordering::Relaxed), "double_sliders": [double::DELAY.load(std::sync::atomic::Ordering::Relaxed), double::DRIFT.load(std::sync::atomic::Ordering::Relaxed), double::LEVEL.load(std::sync::atomic::Ordering::Relaxed), double::WIDTH.load(std::sync::atomic::Ordering::Relaxed)] });
         #[cfg(feature = "debugger")]
         {
             s["debugger_dark"] = json!(debugui::is_dark());
@@ -2495,6 +2495,7 @@ impl App {
             let mut toggles: Vec<(String, bool)> = Vec::new();
             let mut only_fm1 = false;
             let mut flavor_pick: Option<u8> = None;
+            let mut a4_moved = false;
             let (mut hear_fm1, mut sweeten_now, mut more) = (self.fm1_with_mellotron, self.sweeten, false);
             let mut new_pick = *rich::PICK.lock().unwrap();
             let pick_before = new_pick;
@@ -2568,11 +2569,22 @@ impl App {
                 // the AIK Piano's flavor (it plays when no FM-1 or other synth is plugged in: the Lookout)
                 ui.separator();
                 ui.label(egui::RichText::new(tr("AIK Piano (plays when no synth is plugged in)")).strong().color(Color32::from_rgb(255, 210, 31)));
+                ui.label(tr("Tuning (also the Mellotron sounds)"));
                 let cur = lookout::TUNING.load(std::sync::atomic::Ordering::Relaxed);
-                for (i, n) in lookout::TUNINGS.iter().enumerate() {
-                    if ui.selectable_label(cur == i as u8, tr(*n)).clicked() {
-                        flavor_pick = Some(i as u8);
-                    }
+                let mut t = cur as usize;
+                ui.add(egui::Slider::new(&mut t, 0..=lookout::TUNINGS.len() - 1).show_value(false));
+                ui.label(egui::RichText::new(tr(lookout::TUNINGS[t])).size(16.0).color(Color32::WHITE));
+                if t != cur as usize {
+                    flavor_pick = Some(t as u8);
+                }
+                ui.label(tr("Concert pitch (A above middle C)"));
+                let a4 = lookout::A4.load(std::sync::atomic::Ordering::Relaxed);
+                let mut ci = lookout::CONCERT.iter().position(|&c| c == a4).unwrap_or(3);
+                ui.add(egui::Slider::new(&mut ci, 0..=lookout::CONCERT.len() - 1).show_value(false));
+                ui.label(egui::RichText::new(format!("A = {} Hz", lookout::CONCERT[ci])).size(16.0).color(Color32::WHITE));
+                if lookout::CONCERT[ci] != a4 {
+                    lookout::A4.store(lookout::CONCERT[ci], std::sync::atomic::Ordering::Relaxed);
+                    a4_moved = true;
                 }
                 ui.separator();
                 if ui.button(tr("Get sounds…")).clicked() {
@@ -2582,6 +2594,9 @@ impl App {
             }).response.on_hover_text(tr("What you hear: the FM-1 alone, or one or several sounds from this computer as you play"));
             if only_fm1 {
                 self.set_mellotron(String::new());
+            }
+            if a4_moved {
+                self.store();
             }
             if let Some(f) = flavor_pick {
                 lookout::TUNING.store(f, std::sync::atomic::Ordering::Relaxed);
@@ -3370,11 +3385,45 @@ impl eframe::App for App {
         }
         self.had_link = self.link.is_some();
         lookout::FM1_HERE.store(self.link.is_some(), std::sync::atomic::Ordering::Relaxed);
+        // the app's own sounds play (tuned): a sound picked, or the AIK Piano with no FM-1; the Spyglass's Hz follows them
+        lookout::TUNED_HEARD.store(!self.mellotron_sound.is_empty() || self.link.is_none(), std::sync::atomic::Ordering::Relaxed);
+        // the keyboard played last (of those open): the panel beside the screen and the spyglass show it
+        let open: Vec<&str> = self.keys.iter().chain(self.more_keys.iter()).map(|k| k.name.as_str()).collect();
+        let playing: Option<String> = keys::LAST_PLAYED.lock().unwrap().clone().filter(|n| open.contains(&n.as_str()))
+            .or_else(|| self.keys.as_ref().map(|k| k.name.clone()));
+        // two keyboards played in the last few seconds: both panels, the first opened on the left (it stays put)
+        const BOTH_FOR: Duration = Duration::from_secs(8);
+        let recent: Vec<String> = keys::PLAYED_AT.lock().unwrap().iter()
+            .filter(|(n, t)| t.elapsed() < BOTH_FOR && open.contains(&n.as_str())).map(|(n, _)| n.clone()).collect();
+        let pair: Option<(String, String)> = (recent.len() >= 2).then(|| {
+            let mut two: Vec<&str> = open.iter().copied().filter(|n| recent.iter().any(|r| r == n)).take(2).collect();
+            two.truncate(2);
+            (two[0].to_string(), two[1].to_string())
+        });
+        match &pair {
+            Some((l, r)) => {
+                if controls::showing().as_deref() != Some(l.as_str()) {
+                    controls::show(l);
+                }
+                controls::show_second(Some(r));
+                ctx.request_repaint_after(Duration::from_millis(500)); // (back to one panel when it's time)
+            }
+            None => {
+                controls::show_second(None);
+                if let Some(p) = &playing {
+                    if controls::showing().as_deref() != Some(p.as_str()) {
+                        controls::show(p); // (as that keyboard's panel was left)
+                    }
+                }
+            }
+        }
         // the spyglass's first line: the keyboard playing
-        *lookout::KEYBOARD.lock().unwrap() = match &self.keys {
-            Some(k) => k.name.split(" (").next().unwrap_or(&k.name).to_string(),
-            None if self.link.is_some() => tr("FM-1's own keys").to_string(),
-            None => tr("Keyboard on the screen").to_string(),
+        let short = |k: &str| k.split(" (").next().unwrap_or(k).trim_end_matches(" MIDI").to_string();
+        *lookout::KEYBOARD.lock().unwrap() = match (&pair, &playing) {
+            (Some((l, r)), _) => format!("{} + {}", short(l), short(r)),   // both being played
+            (None, Some(k)) => short(k),
+            (None, None) if self.link.is_some() => tr("FM-1's own keys").to_string(),
+            (None, None) => tr("Keyboard on the screen").to_string(),
         };
         // an FM-1 and no MIDI keyboard: Lights (the FM-1's keys, lit as they're played) comes on by itself
         let want_lights = self.link.is_some() && self.keys.is_none();

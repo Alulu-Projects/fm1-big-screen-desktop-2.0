@@ -195,6 +195,24 @@ pub fn others(names: &[String], main: Option<&str>) -> Vec<String> {
     out
 }
 
+/// The keyboard a note was last played on (its port): the panel and the spyglass follow it.
+pub static LAST_PLAYED: Mutex<Option<String>> = Mutex::new(None);
+/// When a note was last played on each keyboard (its port): both panels show while two were played lately.
+pub static PLAYED_AT: Mutex<Vec<(String, std::time::Instant)>> = Mutex::new(Vec::new());
+
+/// A note-on (velocity above 0) in these bytes (running status followed).
+fn has_note_on(m: &[u8]) -> bool {
+    let (mut status, mut i) = (0u8, 0usize);
+    while i < m.len() {
+        let b = m[i];
+        if b >= 0xf8 { i += 1; continue; }
+        if b >= 0x80 { status = b; i += 1; continue; }
+        if status & 0xf0 == 0x90 && i + 1 < m.len() && m[i + 1] > 0 { return true; }
+        i += if matches!(status & 0xf0, 0xc0 | 0xd0) { 1 } else { 2 };
+    }
+    false
+}
+
 /// A keyboard's input, passed on to the FM-1 (`out`) and into `played`.
 pub struct Keys {
     pub name: String,
@@ -205,7 +223,7 @@ pub struct Keys {
 
 impl Keys {
     /// `out`: where the notes go, the FM-1's link while there is one (None: the spyglass still shows them).
-    /// `main`: the keyboard whose panel (knobs, transport) the app reads; another one (`false`) only plays.
+    /// `main`: the keyboard the panel shows first; the panel then follows the one last played (LAST_PLAYED).
     pub fn open(name: &str, out: Arc<Mutex<Option<Arc<Mutex<MidiOutputConnection>>>>>, played: Arc<Mutex<Played>>, channel: u8, ctx: eframe::egui::Context, main: bool) -> Option<Keys> {
         let mut input = MidiInput::new(APP_NAME).ok()?;
         input.ignore(Ignore::None); // clock goes through too
@@ -217,12 +235,27 @@ impl Keys {
         let (mut filter, mut parser) = (Filter::default(), Parser::default());
         // its name for the spyglass ("Keystation 49 MK3 (USB MIDI)" -> "Keystation 49 MK3")
         let keyboard = name.split(" (").next().unwrap_or(name).to_string();
+        let port_name = name.to_string();
+        let port_t = name.to_string();
         let connection = input
             .connect(
                 &port,
                 "FM-1 Big Screen keys",
                 move |_, bytes, _| {
-                    if main && crate::controls::NOW.lock().unwrap().as_mut().is_some_and(|c| c.feed(bytes, false)) {
+                    if has_note_on(bytes) {
+                        {
+                            let mut at = PLAYED_AT.lock().unwrap();
+                            at.retain(|(n, _)| *n != port_name);
+                            at.push((port_name.clone(), std::time::Instant::now()));
+                        }
+                        let mut last = LAST_PLAYED.lock().unwrap();
+                        if last.as_deref() != Some(port_name.as_str()) {
+                            *last = Some(port_name.clone());
+                            ctx.request_repaint(); // (the panel and the spyglass change to this keyboard)
+                        }
+                    }
+                    // its knobs and sliders show on the panel while the panel shows this keyboard
+                    if crate::controls::feed_port(&port_name, bytes, false) {
                         ctx.request_repaint();
                     }
                     let pass = filter.pass(bytes, channel);
@@ -248,11 +281,11 @@ impl Keys {
                 (),
             )
             .ok()?;
-        let transport = crate::controls::transport_of(name, &sources()).filter(|_| main).and_then(|t| {
+        let transport = crate::controls::transport_of(name, &sources()).and_then(|t| {
             let input = MidiInput::new(APP_NAME).ok()?;
             let port = input.ports().into_iter().find(|p| input.port_name(p).is_ok_and(|n| n == t))?;
             input.connect(&port, "FM-1 Big Screen transport", move |_, bytes, _| {
-                if crate::controls::NOW.lock().unwrap().as_mut().is_some_and(|c| c.feed(bytes, true)) {
+                if crate::controls::feed_port(&port_t, bytes, true) {
                     show.request_repaint();
                 }
             }, ()).ok()
@@ -342,5 +375,9 @@ mod others_tests {
             "Keystation 49 MK3 (USB MIDI)", "Keystation 49 MK3 (Transport)"].iter().map(|s| s.to_string()).collect();
         assert_eq!(others(&n, Some("Minilab3 MIDI")), vec!["Keystation 49 MK3 (USB MIDI)".to_string()]);
         assert_eq!(others(&n, Some("Keystation 49 MK3 (USB MIDI)")), vec!["Minilab3 MIDI".to_string()]);
+        assert!(super::has_note_on(&[0x90, 60, 100]));
+        assert!(!super::has_note_on(&[0x90, 60, 0]));
+        assert!(super::has_note_on(&[0xb0, 1, 5, 0x91, 62, 9]));
+        assert!(!super::has_note_on(&[0xb0, 1, 5, 7, 9]));
     }
 }

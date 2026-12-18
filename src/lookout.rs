@@ -25,9 +25,37 @@ const SRC_RATE: f64 = 32000.0;
 /// root, thirds and fifths pure in every key, no wolf; the root stays where equal temperament has it, so the piano never
 /// drifts; a held note glides the few cents to its new place when the chord changes). A4 at 440.
 pub static TUNING: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
-pub const TUNINGS: [&str; 4] = ["Regular", "Stretched (like a piano tuner)", "Rick's flavor (quarter-comma meantone)", "Adaptive (pure in every key)"];
+pub const TUNINGS: [&str; 10] = ["Regular", "Stretched (like a piano tuner)", "Rick's flavor (quarter-comma meantone)", "Adaptive (pure in every key)",
+    // BIG SCREEN CLASSICAL's temperaments (fm1-classical app/engine.c TEMP_CENTS), the same cents
+    "Werckmeister III (Bach's day, 1691)", "Kirnberger III (Bach's pupil, 1779)", "Vallotti (Italy, 1750s)",
+    "Meantone (Renaissance: pure thirds)", "Pythagorean (medieval: pure fifths)", "Just in C (pure chords in C)"];
+/// BIG SCREEN CLASSICAL's concert pitches (CONCERT_A), low to high: A4 in Hz.
+pub const CONCERT: [u16; 7] = [415, 430, 432, 440, 442, 443, 466];
+/// The app's own (tuned) sounds are what's heard: the Spyglass shows their Hz; else the FM-1's (equal, A 440).
+pub static TUNED_HEARD: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// The Hz the Spyglass shows for a note: the tuned one when the app's sounds play.
+pub fn shown_hz(note: u8) -> f64 {
+    if TUNED_HEARD.load(std::sync::atomic::Ordering::Relaxed) { hz(note) } else { crate::chord::note_hz(note) }
+}
+/// A4 now (Hz): every tuning is measured from it.
+pub static A4: std::sync::atomic::AtomicU16 = std::sync::atomic::AtomicU16::new(440);
+/// Each Classical temperament's offsets from equal temperament, in cents, C .. B, with A at 0 (TUNINGS 4..9).
+const TEMP_CENTS: [[f64; 12]; 6] = [
+    [11.7, 1.9, 3.9, 5.8, 1.9, 9.7, 0.0, 7.8, 3.9, 0.0, 7.8, 3.9],
+    [10.3, 0.5, 3.5, 4.4, -3.4, 8.3, 0.5, 6.9, 2.5, 0.0, 6.4, -1.4],
+    [5.9, 0.0, 2.0, 3.9, -2.0, 7.8, -2.0, 3.9, 2.0, 0.0, 5.9, -3.9],
+    [10.3, -13.7, 3.4, 20.5, -3.4, 13.7, -10.3, 6.8, -17.1, 0.0, 17.1, -6.8],
+    [-5.9, 7.8, -2.0, -11.7, 2.0, -7.8, 5.9, -3.9, 9.8, 0.0, -9.8, 3.9],
+    [15.6, 27.3, 19.5, 31.2, 1.9, 13.6, 5.8, 17.6, 29.3, 0.0, 33.2, 3.9],
+];
+/// The frequency a note plays at now: the tuning's cents and the concert pitch (the Spyglass shows it).
+pub fn hz(note: u8) -> f64 {
+    let a4 = A4.load(std::sync::atomic::Ordering::Relaxed).clamp(400, 480) as f64;
+    a4 * 2f64.powf((note as f64 - 69.0) / 12.0 + cents_tuning(note) / 1200.0)
+}
 /// The flavors' short names, for the spyglass ("AIK Piano · Rick's flavor").
-pub const SHORT: [&str; 4] = ["Regular", "Stretched", "Rick's flavor", "Adaptive"];
+pub const SHORT: [&str; 10] = ["Regular", "Stretched", "Rick's flavor", "Adaptive", "Werckmeister III", "Kirnberger III", "Vallotti",
+    "Meantone", "Pythagorean", "Just in C"];
 /// An FM-1 is linked (set every frame): the AIK Piano is quiet then.
 pub static FM1_HERE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
@@ -38,7 +66,8 @@ pub fn adaptive(notes: &[u8]) -> Vec<f64> {
     let mut pcs = [false; 12];
     notes.iter().for_each(|n| pcs[(n % 12) as usize] = true);
     let r = root_of(&pcs, (low % 12) as usize).unwrap_or((low % 12) as usize);
-    notes.iter().map(|n| JUST[((n % 12) as usize + 12 - r) % 12]).collect()
+    let c = concert_cents();
+    notes.iter().map(|n| JUST[((n % 12) as usize + 12 - r) % 12] + c).collect()
 }
 
 /// The keyboard playing (the spyglass's first line): its name, "FM-1's own keys", or "Keyboard on the screen"; set by the
@@ -85,9 +114,32 @@ fn root_of(pcs: &[bool; 12], lowest: usize) -> Option<usize> {
     best.map(|(r, _)| r)
 }
 
-/// The cents a note is moved from equal temperament.
+/// How many cents to move a recording of `note` so it sounds exactly at A 440 equal (its pitch measured past the
+/// strike; 0 if it can't be read, e.g. the lowest notes, or it's more than 40 cents out: a wrong read).
+fn recording_fix(note: u8, s: &[f32]) -> f64 {
+    let want = 440.0 * 2f64.powf((note as f64 - 69.0) / 12.0);
+    let reads: Vec<f64> = [0.15, 0.25, 0.35].iter().filter_map(|&t| {
+        let at = (t * SRC_RATE) as usize;
+        s.get(at..at + 4096).and_then(|w| crate::pitch::detect(w, SRC_RATE as f32)).map(|h| 1200.0 * (want / h as f64).log2())
+    }).filter(|c| c.abs() < 40.0).collect();
+    if reads.is_empty() { 0.0 } else { reads.iter().sum::<f64>() / reads.len() as f64 }
+}
+
+/// The cents a note is moved from equal temperament at A4 = 440: the tuning and the concert pitch.
 pub fn cents(note: u8) -> f64 {
+    cents_tuning(note) + concert_cents()
+}
+
+/// The concert pitch's cents from A4 = 440.
+pub fn concert_cents() -> f64 {
+    let a4 = A4.load(std::sync::atomic::Ordering::Relaxed).clamp(400, 480) as f64;
+    1200.0 * (a4 / 440.0).log2()
+}
+
+/// The cents the tuning alone moves a note (A stays where the concert pitch puts it).
+fn cents_tuning(note: u8) -> f64 {
     match TUNING.load(std::sync::atomic::Ordering::Relaxed) {
+        t @ 4..=9 => TEMP_CENTS[t as usize - 4][(note % 12) as usize],
         1 => {
             let d = (note as f64 - 69.0) / 12.0; // octaves from A4
             2.2 * d * d.abs()
@@ -147,6 +199,8 @@ struct Voice {
 #[derive(Default)]
 struct Piano {
     samples: Vec<(u8, Vec<f32>)>,
+    /// Each recording's own error, in cents (measured when loaded): taken out, so a note plays at the Hz shown.
+    fix: Vec<f64>,
     voices: Vec<Voice>,
     sustain: bool,
     status: u8,
@@ -206,7 +260,8 @@ impl Piano {
         if self.voices.len() >= VOICES {
             self.voices.remove(0); // the oldest goes
         }
-        let base_step = 2f64.powf((note as f64 - rn as f64) / 12.0) * SRC_RATE / self.rate;
+        let fix = self.fix.get(root).copied().unwrap_or(0.0);
+        let base_step = 2f64.powf((note as f64 - rn as f64) / 12.0 + fix / 1200.0) * SRC_RATE / self.rate;
         let gain = (vel as f32 / 127.0).powf(1.6) * 0.55;
         let c = cents(note);
         self.voices.push(Voice { note, root, pos: 0.0, base_step, cents: c, target: c, gain, env: 1.0, held: true, released: false });
@@ -226,7 +281,7 @@ impl Piano {
         self.voices.iter().filter(|v| !v.released).for_each(|v| pcs[(v.note % 12) as usize] = true);
         let Some(r) = root_of(&pcs, (low % 12) as usize) else { return };
         for v in self.voices.iter_mut().filter(|v| !v.released) {
-            v.target = JUST[((v.note % 12) as usize + 12 - r) % 12];
+            v.target = JUST[((v.note % 12) as usize + 12 - r) % 12] + concert_cents();
         }
     }
 
@@ -273,7 +328,10 @@ pub fn start_piano() -> Option<cpal::Stream> {
     // can deadlock when two threads open audio outputs at once (this one and the Mellotron's at the start, 1.3.43).
     std::thread::spawn(|| {
         let samples: Vec<(u8, Vec<f32>)> = PIANO_FILES.iter().filter_map(|(n, b)| decode(b).map(|s| (note_of(n), s))).collect();
-        piano().lock().unwrap().samples = samples;
+        let fix = samples.iter().map(|(n, s)| recording_fix(*n, s)).collect();
+        let mut p = piano().lock().unwrap();
+        p.samples = samples;
+        p.fix = fix;
     });
     let device = crate::mellotron::output()?;
     let config = device.default_output_config().ok()?;
@@ -478,5 +536,58 @@ mod tests {
         assert_eq!(root(&[56, 63]), 8); // G#-Eb: a fifth on G#
         // C major: the third 13.7 cents low, the fifth 2 high, the root where it was
         assert!((JUST[4] + 13.69).abs() < 0.01 && (JUST[7] - 1.96).abs() < 0.01 && JUST[0] == 0.0);
+    }
+
+    #[test]
+    fn classical_tunings_and_concert_pitch() {
+        use std::sync::atomic::Ordering::Relaxed;
+        let (t0, a0) = (TUNING.load(Relaxed), A4.load(Relaxed));
+        TUNING.store(0, Relaxed);
+        A4.store(440, Relaxed);
+        assert!((hz(69) - 440.0).abs() < 1e-9 && (hz(60) - 261.6256).abs() < 1e-3);
+        TUNING.store(8, Relaxed); // Pythagorean: E is 2.0 cents sharp of equal
+        assert!((hz(64) - 329.6276 * 2f64.powf(2.0 / 1200.0)).abs() < 1e-3);
+        assert!((hz(69) - 440.0).abs() < 1e-9); // A stays at the concert pitch in every temperament
+        A4.store(415, Relaxed);
+        assert!((hz(69) - 415.0).abs() < 1e-9 && (hz(81) - 830.0).abs() < 1e-9);
+        assert!((cents(69) - 1200.0 * (415.0f64 / 440.0).log2()).abs() < 1e-9);
+        TUNING.store(t0, Relaxed);
+        A4.store(a0, Relaxed);
+    }
+
+    /// The AIK Piano plays at the Hz the Spyglass shows, in every tuning and concert pitch (measured from its sound).
+    #[test]
+    #[ignore] // decodes the piano samples: cargo test --release -- --ignored piano_plays_at_the_hz_shown
+    fn piano_plays_at_the_hz_shown() {
+        use std::sync::atomic::Ordering::Relaxed;
+        let samples: Vec<(u8, Vec<f32>)> = PIANO_FILES.iter().filter_map(|(n, b)| decode(b).map(|s| (note_of(n), s))).collect();
+        let fix: Vec<f64> = samples.iter().map(|(n, s)| recording_fix(*n, s)).collect();
+        println!("recording fixes (cents): {:?}", fix.iter().map(|c| (c * 10.0).round() / 10.0).collect::<Vec<_>>());
+        let mut worst = 0.0f64;
+        for &f in &[220.0f32, 329.63, 440.0, 466.16] {
+            let x: Vec<f32> = (0..4096).map(|i| { let t = i as f32 / 48000.0; (std::f32::consts::TAU * f * t).sin() + 0.5 * (std::f32::consts::TAU * 2.0 * f * t).sin() }).collect();
+            println!("meter check: {f} Hz read as {:.2}", crate::pitch::detect(&x, 48000.0).unwrap());
+        }
+        for t in 0..TUNINGS.len() as u8 {
+            if t == 3 { continue; } // adaptive moves with the chord
+            for &a4 in &[440u16, 415, 466] {
+                TUNING.store(t, Relaxed);
+                A4.store(a4, Relaxed);
+                for &n in &[57u8, 60, 64, 66, 69, 70] {
+                    let mut p = Piano { samples: samples.clone(), fix: fix.clone(), rate: 48000.0, ..Default::default() };
+                    p.parse(&[0x90, n, 100]);
+                    let mut out = vec![0f32; 48000 / 2];
+                    p.mix(&mut out);
+                    let heard = crate::pitch::detect(&out[9600..9600 + 4096], 48000.0).expect("a pitch") as f64;
+                    let off = 1200.0 * (heard / hz(n)).log2();
+                    println!("{:<40} A{a4} note {n}: shown {:.2} Hz, heard {:.2} Hz ({:+.1} cents)", TUNINGS[t as usize], hz(n), heard, off);
+                    worst = worst.max(off.abs());
+                }
+            }
+        }
+        TUNING.store(0, Relaxed);
+        A4.store(440, Relaxed);
+        println!("worst: {worst:.1} cents");
+        assert!(worst < 5.0, "the piano is {worst:.1} cents from the Hz shown");
     }
 }

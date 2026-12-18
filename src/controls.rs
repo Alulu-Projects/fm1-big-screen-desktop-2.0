@@ -32,6 +32,8 @@ const ML_TRANSPORT: [(u8, &str); 5] = [(105, "Loop"), (106, "Stop"), (107, "Play
 #[derive(Default)]
 pub struct Controls {
     pub layout: Layout,
+    /// The keyboard's MIDI port ("Minilab3 MIDI"): the panel shows this one.
+    pub port: String,
     name: String,
     /// Each controller's last value (none: not heard yet, so not known).
     cc: std::collections::HashMap<u8, u8>,
@@ -48,6 +50,8 @@ pub struct Controls {
 }
 
 pub static NOW: Mutex<Option<Controls>> = Mutex::new(None);
+/// A second keyboard's panel, on the right, while both are being played (main.rs: both played in the last seconds).
+pub static SECOND: Mutex<Option<Controls>> = Mutex::new(None);
 
 /// A MiniLab 3's keyboard port (not its DIN THRU, MCU/HUI or ALV ones).
 pub fn is_minilab(port: &str) -> bool {
@@ -87,6 +91,55 @@ pub fn wanted(choice: &str, declined: bool, sources: &[String]) -> Option<String
 }
 
 /// A keyboard was opened.
+/// The keyboard the panel shows now (its port), if any.
+pub fn showing() -> Option<String> {
+    NOW.lock().unwrap().as_ref().map(|c| c.port.clone())
+}
+
+/// Each keyboard's panel as it was left (its sliders, last values, last note), kept while another one is shown.
+static KEPT: Mutex<Vec<Controls>> = Mutex::new(Vec::new());
+
+/// Feed a keyboard's bytes to its panel, whichever side shows it (`transport`: from its transport port). True: shown.
+pub fn feed_port(port: &str, bytes: &[u8], transport: bool) -> bool {
+    for side in [&NOW, &SECOND] {
+        if let Some(c) = side.lock().unwrap().as_mut().filter(|c| c.port == port) {
+            return c.feed(bytes, transport);
+        }
+    }
+    false
+}
+
+/// The keyboard on the right (None: one panel only). Its panel as it was left, or new; the one there before is kept.
+pub fn show_second(port: Option<&str>) {
+    let mut second = SECOND.lock().unwrap();
+    if second.as_ref().map(|c| c.port.as_str()) == port {
+        return;
+    }
+    let mut kept = KEPT.lock().unwrap();
+    if let Some(old) = second.take() {
+        kept.retain(|c| c.port != old.port);
+        kept.push(old);
+    }
+    *second = port.map(|p| match kept.iter().position(|c| c.port == p) {
+        Some(i) => kept.remove(i),
+        None => Controls::new(p),
+    });
+}
+
+/// Show this keyboard's panel: as it was left when it was last shown, or new. The one shown before is kept.
+pub fn show(port: &str) {
+    let mut now = NOW.lock().unwrap();
+    let mut kept = KEPT.lock().unwrap();
+    if let Some(old) = now.take() {
+        kept.retain(|c| c.port != old.port);
+        kept.push(old);
+    }
+    *now = Some(match kept.iter().position(|c| c.port == port) {
+        Some(i) => kept.remove(i),
+        None => Controls::new(port),
+    });
+}
+
 pub fn opened(port: &str) {
     *NOW.lock().unwrap() = Some(Controls::new(port));
 }
@@ -100,7 +153,7 @@ impl Controls {
         let layout = layout_of(port);
         // (a MiniLab's normal program, until a knob, a slider or a change of program says it's in the other)
         let mode = (layout == Layout::MiniLab).then_some("Arturia");
-        Controls { layout, mode, name: port.split(" (").next().unwrap_or(port).trim_end_matches(" MIDI").replace("Minilab3", "MiniLab 3"), ..Default::default() }
+        Controls { layout, mode, port: port.to_string(), name: port.split(" (").next().unwrap_or(port).trim_end_matches(" MIDI").replace("Minilab3", "MiniLab 3"), ..Default::default() }
     }
 
     fn say(&mut self, head: String, value: String) {
@@ -241,6 +294,29 @@ pub enum Ask {
 /// The controls in `left` and the little screen in `right`, the rooms at the sides of the FM-1's screen.
 pub fn ui(ui: &mut egui::Ui, left: Rect, right: Rect) -> Vec<Ask> {
     let mut ask = Vec::new();
+    if SECOND.lock().unwrap().is_some() {               // both keyboards being played: a panel each side
+        for (side, at) in [(&NOW, left), (&SECOND, right)] {
+            let mut lock = side.lock().unwrap();
+            let Some(k) = lock.as_mut() else { continue };
+            if at.width() < ROOM {
+                continue;
+            }
+            let a = at.shrink2(vec2(10.0, 10.0));
+            let strip = Rect::from_min_max(egui::pos2(a.left(), a.bottom() - 74.0), a.max);
+            let p = ui.painter().clone();
+            p.text(a.center_top(), Align2::CENTER_TOP, &k.name, FontId::proportional(17.0), Color32::from_gray(170));
+            let body = Rect::from_min_max(a.min + vec2(0.0, 30.0), egui::pos2(a.right(), strip.top() - 8.0));
+            match k.layout {
+                Layout::MiniLab => minilab(ui, k, body, &mut ask),
+                _ => wheels(ui, k, body, &mut ask),
+            }
+            little_strip(ui, k, strip);
+            if k.button.is_some_and(|(_, t)| t.elapsed() < FRESH) || k.at.is_some_and(|t| t.elapsed() < FRESH) {
+                ui.ctx().request_repaint_after(Duration::from_millis(150));
+            }
+        }
+        return ask;
+    }
     let mut lock = NOW.lock().unwrap();
     let Some(k) = lock.as_mut() else { return ask };
     if left.width() >= ROOM {
@@ -326,6 +402,24 @@ fn wheels(ui: &mut egui::Ui, k: &mut Controls, a: Rect, ask: &mut Vec<Ask>) {
             k.press(name);
             ask.push(match name { "Stop" => Ask::Stop, "Play" => Ask::Play, _ => Ask::Record });
         }
+    }
+}
+
+/// The little screen, small: under a panel while both keyboards are shown.
+fn little_strip(ui: &egui::Ui, k: &Controls, r: Rect) {
+    let p = ui.painter();
+    let fresh = k.at.is_some_and(|t| t.elapsed() < FRESH);
+    p.rect_filled(r, 10.0, Color32::from_gray(12));
+    p.rect_stroke(r, 10.0, Stroke::new(3.0_f32, if fresh { YELLOW } else { Color32::from_gray(90) }), egui::StrokeKind::Inside);
+    let fit = |s: &str, size: f32| {
+        let g = p.layout_no_wrap(s.to_string(), FontId::proportional(size), Color32::WHITE);
+        size * ((r.width() - 16.0) / g.size().x).min(1.0)
+    };
+    if k.at.is_none() {
+        p.text(r.center(), Align2::CENTER_CENTER, tr("Ready"), FontId::proportional(fit(tr("Ready"), 26.0)), YELLOW);
+    } else {
+        let line = if k.value.is_empty() { k.head.clone() } else { format!("{}  {}", k.head, k.value) };
+        p.text(r.center(), Align2::CENTER_CENTER, &line, FontId::proportional(fit(&line, 30.0)), YELLOW);
     }
 }
 

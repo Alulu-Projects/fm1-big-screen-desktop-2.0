@@ -7,7 +7,7 @@ use std::time::Instant;
 
 use eframe::egui::{self, vec2, Color32, CornerRadius, FontId, Painter, Pos2, Rect, Stroke};
 
-use crate::chord::{chord_name, interval_name, is_pair, note_hz, note_name, CHORD_SETTLE, NOTE_NAMES, PAIR_EXTRA};
+use crate::chord::{chord_name, interval_name, is_pair, note_name, CHORD_SETTLE, NOTE_NAMES, PAIR_EXTRA};
 use crate::keys::Played;
 use crate::staff;
 
@@ -102,8 +102,8 @@ impl Glass {
     /// What the wave is triggered on: the note showing, or a chord's lowest.
     pub fn hz(&self) -> Option<f64> {
         match &self.shown {
-            Some(Shown::Note(n, _)) => Some(note_hz(*n)),
-            Some(Shown::Chord { keys, .. }) => keys.first().map(|&n| note_hz(n)),
+            Some(Shown::Note(n, _)) => Some(crate::lookout::shown_hz(*n)),
+            Some(Shown::Chord { keys, .. }) => keys.first().map(|&n| crate::lookout::shown_hz(n)),
             None => None,
         }
     }
@@ -168,7 +168,7 @@ impl Glass {
         let (name, detail, keys, vel) = match &self.shown {
             None => (String::new(), crate::i18n::tr("play a note").to_string(), vec![], None),
             Some(Shown::Note(n, vel)) => {
-                let mut detail = format!("{}   {:.1} Hz", note_name(*n), note_hz(*n));
+                let mut detail = format!("{}   {:.1} Hz", note_name(*n), crate::lookout::shown_hz(*n));
                 if let Some(v) = vel {
                     detail += &format!("   vel {v}");
                 }
