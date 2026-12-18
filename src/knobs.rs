@@ -97,17 +97,41 @@ pub fn lights(m: &[u8]) -> Option<Lights> {
     Some(l)
 }
 
-/// The v2 panel's knob name and value: `F0 7D 'B' 'S' 08 <knob> <value (14)> <len> <name...> F7`.
-pub fn knob_label(m: &[u8]) -> Option<(usize, String, u16)> {
-    if m.len() < 10 || m[..5] != [0xF0, 0x7D, b'B', b'S', 8] || m[m.len() - 1] != 0xF7 {
+/// The v2 panel's knob name and value: `F0 7D 'B' 'S' 08 <knob> <len> <label...> <len> <value...> F7` (ASCII, as
+/// the FM-1 shows them: "LEVEL", "62").
+pub fn knob_label(m: &[u8]) -> Option<(usize, String, String)> {
+    if m.len() < 9 || m[..5] != [0xF0, 0x7D, b'B', b'S', 8] || m[m.len() - 1] != 0xF7 {
         return None;
     }
-    let (k, v, n) = (m[5] as usize, m[6] as u16 & 127 | (m[7] as u16 & 127) << 7, m[8] as usize);
-    if k >= NAMES.len() || n > 12 || m.len() != 10 + n {
+    let k = m[5] as usize;
+    let text = |at: usize| -> Option<(String, usize)> {
+        let n = *m.get(at)? as usize;
+        let b = m.get(at + 1..at + 1 + n)?;
+        Some((b.iter().map(|&c| if (32..127).contains(&c) { c as char } else { ' ' }).collect::<String>().trim().to_string(), at + 1 + n))
+    };
+    let (label, at) = text(6)?;
+    let (value, at) = text(at)?;
+    if k >= NAMES.len() || at != m.len() - 1 {
         return None;
     }
-    let name: String = m[9..9 + n].iter().map(|&b| if (32..127).contains(&b) { b as char } else { ' ' }).collect();
-    Some((k, name.trim().to_string(), v))
+    Some((k, label, value))
+}
+
+/// The v2 panel: a real knob turned by hand, `F0 7D 'B' 'S' 09 <knob> <clicks> F7` (7-bit signed).
+pub fn real_turn(m: &[u8]) -> Option<(usize, i32)> {
+    if m.len() != 8 || m[..5] != [0xF0, 0x7D, b'B', b'S', 9] || m[7] != 0xF7 || m[5] as usize >= MASTER {
+        return None;
+    }
+    let n = m[6] as i32 & 127;
+    Some((m[5] as usize, if n >= 64 { n - 128 } else { n }))
+}
+
+/// The v2 panel: where the real MASTER knob is, `F0 7D 'B' 'S' 0A <value (14)> F7` (0..1023).
+pub fn real_master(m: &[u8]) -> Option<u16> {
+    if m.len() != 8 || m[..5] != [0xF0, 0x7D, b'B', b'S', 0x0A] || m[7] != 0xF7 {
+        return None;
+    }
+    Some(((m[5] as u16 & 127) | (m[6] as u16 & 127) << 7).min(1023))
 }
 
 /// A panel message (`'F' 'S'` 04 / 06 / 07) for a firmware that speaks the v2 panel: the same bytes with `'B' 'S'`.
@@ -128,7 +152,7 @@ pub struct Knobs {
     /// The knob a Contour Shuttle turns (shuttle.rs): ringed in yellow, so it's easy to see which.
     pub shuttle: Option<usize>,
     /// What each knob does now and its value, from a firmware that sends them (the v2 panel's 08).
-    pub labels: [Option<(String, u16)>; 8],
+    pub labels: [Option<(String, String)>; 8],
 }
 
 impl Default for Knobs {
@@ -138,6 +162,19 @@ impl Default for Knobs {
 }
 
 impl Knobs {
+    /// A real knob turned on the FM-1 (the v2 panel): drawn turned, nothing sent back.
+    pub fn follow(&mut self, i: usize, clicks: i32) {
+        if i < MASTER {
+            self.angle[i] += clicks as f32 * 18f32.to_radians();
+        }
+    }
+    /// The real MASTER knob moved (the v2 panel): drawn there, nothing sent back.
+    pub fn follow_master(&mut self, v: u16) {
+        self.master = v as f32;
+        self.angle[MASTER] = (self.master / 1023.0 - 0.5) * 270f32.to_radians();
+        self.master_sent = Some((v, Instant::now()));
+    }
+
     /// `clicks` of knob `i` from elsewhere (the Shuttle): the message for the FM-1, and the knob drawn turned.
     pub fn nudge(&mut self, i: usize, clicks: i32) -> [u8; 8] {
         if i == MASTER {
@@ -392,11 +429,15 @@ mod tests {
         assert_eq!(to_v2(&turn(2, 1)), vec![0xF0, 0x7D, b'B', b'S', 4, 2, 1, 0xF7]);
         assert_eq!(to_v2(&press(14, true)), vec![0xF0, 0x7D, b'B', b'S', 7, 14, 1, 0xF7]);
         assert_eq!(to_v2(&master(1023)), vec![0xF0, 0x7D, b'B', b'S', 6, 127, 7, 0xF7]);
-        let mut m = vec![0xF0, 0x7D, b'B', b'S', 8, 2, 64, 0, 6];
-        m.extend_from_slice(b"CUTOFF");
+        let mut m = vec![0xF0, 0x7D, b'B', b'S', 8, 3, 5];
+        m.extend_from_slice(b"LEVEL");
+        m.push(2);
+        m.extend_from_slice(b"62");
         m.push(0xF7);
-        assert_eq!(knob_label(&m), Some((2, "CUTOFF".into(), 64)));
-        m[8] = 5;
+        assert_eq!(knob_label(&m), Some((3, "LEVEL".into(), "62".into())));
+        m[6] = 4;
         assert_eq!(knob_label(&m), None); // (a wrong length)
+        assert_eq!(real_turn(&[0xF0, 0x7D, b'B', b'S', 9, 5, 125, 0xF7]), Some((5, -3)));
+        assert_eq!(real_master(&[0xF0, 0x7D, b'B', b'S', 0x0A, 127, 7, 0xF7]), Some(1023));
     }
 }

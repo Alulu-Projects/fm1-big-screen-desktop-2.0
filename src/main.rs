@@ -242,7 +242,10 @@ struct Shared {
     /// Key Lights: the FM-1's lit keys and buttons, when its firmware sends them (knobs.rs).
     lights: Option<knobs::Lights>,
     /// The v2 panel's knob names and values (knobs.rs knob_label), when the firmware sends them.
-    knob_labels: [Option<(String, u16)>; 8],
+    knob_labels: [Option<(String, String)>; 8],
+    /// The v2 panel: real knob clicks turned by hand not drawn yet (0..6), and the real MASTER's last place.
+    real_turns: [i32; 7],
+    real_master: Option<u16>,
     /// When its PLAY button was last seen lit: it blinks on each beat while it plays.
     play_lit: Option<Instant>,
     /// When this link's screen first came: a screen with no Key Lights a few seconds later is the older, screen-only
@@ -2968,10 +2971,18 @@ fn open(name: &str, shared: Arc<Mutex<Shared>>, played: Arc<Mutex<keys::Played>>
                     }
                 }
                 if let Some((k, name, v)) = knobs::knob_label(m) {   // the v2 panel: what a knob does now
-                    if s.knob_labels[k].as_ref() != Some(&(name.clone(), v)) {
+                    if s.knob_labels[k].as_ref() != Some(&(name.clone(), v.clone())) {
                         s.knob_labels[k] = Some((name, v));
                         ctx.request_repaint();
                     }
+                }
+                if let Some((k, n)) = knobs::real_turn(m) {           // the v2 panel: a real knob turned by hand
+                    s.real_turns[k] += n;
+                    ctx.request_repaint();
+                }
+                if let Some(v) = knobs::real_master(m) {               // the v2 panel: the real MASTER
+                    s.real_master = Some(v);
+                    ctx.request_repaint();
                 }
                 if let Some(b) = birds::shown_msg(m) {     // BIG SCREEN BIRDS OF THE WORLD: the bird on show, for the spyglass
                     birds::set_shown(b);
@@ -3507,7 +3518,19 @@ impl eframe::App for App {
         }
         if self.knobs_on && !showing_help && !stale {
             let links: Vec<&Link> = { let mut v: Vec<&Link> = self.link.iter().collect(); if self.locked { v.extend(self.others.iter().filter_map(|u| u.link.as_ref())); } v };
-            self.knobs.labels = self.shared.lock().unwrap().knob_labels.clone();
+            {
+                let mut s = self.shared.lock().unwrap();
+                self.knobs.labels = s.knob_labels.clone();
+                for k in 0..7 {
+                    let n = std::mem::take(&mut s.real_turns[k]);
+                    if n != 0 {
+                        self.knobs.follow(k, n);   // the big knob turns with the real one
+                    }
+                }
+                if let Some(v) = s.real_master.take() {
+                    self.knobs.follow_master(v);
+                }
+            }
             let tall = if self.knobs.labels.iter().any(|l| l.is_some()) { 152.0 } else { 130.0 };
             let knobs = &mut self.knobs;
             egui::TopBottomPanel::bottom("knobs").exact_height(tall).show_separator_line(false)
