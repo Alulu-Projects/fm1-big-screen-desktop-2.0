@@ -477,7 +477,6 @@ struct App {
     /// This FM-1 can dim its own screen (dim_sync): the Screen menu and the level row show.
     dimmable: bool,
     /// Where the level row is while it shows: the mouse moving over it keeps it (the bar stays away).
-    dim_row_at: Option<Rect>,
     controls_saved_at: Instant,
     full_screen: bool,
     texture: Option<TextureHandle>,
@@ -689,7 +688,6 @@ impl App {
             match_fm1: saved["match_fm1"].as_bool().unwrap_or(false),
             dim_tint: Color32::WHITE,
             dimmable: false,
-            dim_row_at: None,
             controls_saved_at: Instant::now(),
             full_screen: false,
             texture: None,
@@ -880,33 +878,10 @@ impl App {
         resp.on_hover_text(trf("The FM-1 is never louder than MASTER at {}% (its PLAY button glows red while it's on). Change it with Volume clamping in the app's buttons, or on the FM-1: hold ENV + LFO 1 s and turn MASTER", &[&pct]))
     }
 
-    /// The hidden bar's dark room (nothing moves): the Buttons button, and beside it the small brightness slider.
-    fn dim_row(&mut self, ui: &mut egui::Ui) {
-        ui.horizontal_centered(|ui| {
-            // at the right end: the app's own buttons (the bar), which the mouse no longer brings up here
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let b = egui::Button::new(egui::RichText::new(tr("Buttons")).size(22.0).color(Color32::WHITE)).fill(Color32::from_gray(60));
-                if ui.add_sized([120.0, 50.0], b).on_hover_text(tr("The app's buttons and menus (they hide again after a few seconds)")).clicked() {
-                    self.last_move = Instant::now();
-                    ui.ctx().request_repaint();
-                }
-                ui.add_space(18.0);
-                self.dim_slider(ui);
-                ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                    if let Some(Some(p)) = self.vol_clamp() {
-                        Self::clamp_light(ui, p, true);   // (always in sight: the bar's buttons hide)
-                    }
-                });
-            });
-        });
-    }
-
     /// The FM-1 screen's brightness: a thin, dim, upright slider (four stops) with a small sun on top; seldom used, so
     /// it stays out of the way. Click a spot or drag; the level shows only while it's touched or pointed at.
-    fn dim_slider(&mut self, ui: &mut egui::Ui) {
-        let h = (ui.available_height() - 12.0).clamp(40.0, 110.0);
+    fn dim_slider(&mut self, ui: &mut egui::Ui, h: f32) -> egui::Response {
         let (r, resp) = ui.allocate_exact_size(vec2(30.0, h), egui::Sense::click_and_drag());
-        let resp = resp.on_hover_text(tr("FM-1 screen brightness"));
         let near = resp.hovered() || resp.dragged();
         let dim = if near { Color32::from_gray(150) } else { Color32::from_gray(70) };
         let p = ui.painter();
@@ -933,8 +908,6 @@ impl App {
         }
         p.circle_filled(egui::pos2(x, y_of(at)), 6.0, dim);
         if near {
-            p.text(egui::pos2(r.left() - 4.0, y_of(at)), Align2::RIGHT_CENTER, format!("{}%", SCREEN_STOPS[at] as u32 * 100 / 16),
-                FontId::proportional(14.0), Color32::from_gray(150));
             ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
         }
         let level = SCREEN_STOPS[at];
@@ -943,6 +916,7 @@ impl App {
             ui.ctx().request_repaint();          // the next frame sends it (dim_sync)
             self.store();
         }
+        resp
     }
 
     fn store(&self) {
@@ -2757,19 +2731,17 @@ impl App {
                 self.repaint_all(); // repaint in the new look
                 self.store();
             }
-            // the FM-1's own screen, dimmed (dim_sync): its level and "Match the FM-1"
+            // the FM-1's own screen, dimmed (dim_sync): a small upright slider with its name; "Match the FM-1" on a right-click
             if self.dimmable {
-                let name = |v: u8| trf("Screen: {}%", &[&(v as u32 * 100 / 16)]);
-                let before = (self.screen_bright, self.match_fm1);
-                Self::fit(ui, Self::combo_w(ui, 120.0));
-                egui::ComboBox::from_id_salt("screen_bright").selected_text(name(self.screen_bright)).width(120.0).show_ui(ui, |ui| {
-                    for v in SCREEN_STOPS.iter().rev().copied() {
-                        ui.selectable_value(&mut self.screen_bright, v, name(v));
-                    }
-                    ui.separator();
+                Self::fit(ui, 140.0);
+                ui.label(egui::RichText::new(tr("FM-1 screen")).color(Color32::from_gray(150)));
+                let r = self.dim_slider(ui, 58.0);
+                let r = r.on_hover_text(trf("FM-1 screen: {}%. Dimmer for a dark stage or to rest it. Right-click: Match the FM-1", &[&(self.screen_bright as u32 * 100 / 16)]));
+                let before = self.match_fm1;
+                r.context_menu(|ui| {
                     ui.checkbox(&mut self.match_fm1, tr("Match the FM-1")).on_hover_text(tr("This window's FM-1 screen dimmed the same, so the two look alike"));
-                }).response.on_hover_text(tr("The FM-1's own screen: dimmer for a dark stage or to rest it (a still page left bright can stay faintly on an LCD). Kept here and set again when the FM-1 restarts"));
-                if (self.screen_bright, self.match_fm1) != before {
+                });
+                if self.match_fm1 != before {
                     ui.ctx().request_repaint();
                     self.store();
                 }
@@ -3505,16 +3477,13 @@ impl eframe::App for App {
         if double_key || (at_start && self.double.is_none()) {
             self.toggle_double();
         }
-        // the level slider showing (an FM-1 that dims): it stays, the mouse doesn't bring the bar over it; its
-        // Buttons button does (dim_row)
-        if moved && self.dim_row_at.is_none() {
+        if moved {
             self.last_move = Instant::now();
         }
         // a menu of the bar's is open: the bar stays (it used to hide, and its menu with it, before a choice was made)
         if self.last_move.elapsed() < BAR_FOR && ctx.memory(|m| m.any_popup_open()) {
             self.last_move = Instant::now();
         }
-        self.dim_row_at = None;
         if full_key || (escape && self.full_screen) {
             self.full_screen = !self.full_screen && !escape;
             ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(self.full_screen));
@@ -3561,27 +3530,13 @@ impl eframe::App for App {
                 .frame(egui::Frame::new().fill(Color32::from_gray(28)).inner_margin(egui::Margin::same(10)))
                 .show(ctx, |ui| self.double_sliders(ui));
             ctx.request_repaint_after(BAR_FOR);
-        } else if showing_help || self.last_move.elapsed() < BAR_FOR || self.bar_h == 0.0 {
+        } else {
+            // the bar: always on (it used to hide after a few seconds; then the screen's level slider and a Buttons button
+            // sat in its dark room)
             let shown = egui::TopBottomPanel::bottom("buttons")
                 .frame(egui::Frame::new().fill(Color32::from_gray(28)).inner_margin(egui::Margin::same(14)))
                 .show(ctx, |ui| self.buttons(ui, ctx));
             self.bar_h = shown.response.rect.height();
-            ctx.request_repaint_after(BAR_FOR); // to hide them again
-        } else {
-            // hidden, but its room kept (dark): the FM-1's screen never changes size when the buttons come and go.
-            // An FM-1 that dims its screen: its levels there, big (dim_row)
-            let row = self.dimmable && self.bar_h >= 70.0;
-            let clamp = self.vol_clamp().flatten().filter(|_| self.bar_h >= 40.0);
-            let room = egui::TopBottomPanel::bottom("buttons").exact_height(self.bar_h).show_separator_line(false)
-                .frame(egui::Frame::new().fill(Color32::BLACK).inner_margin(egui::Margin::symmetric(14, 0)))
-                .show(ctx, |ui| if row {
-                    self.dim_row(ui)
-                } else if let Some(p) = clamp {
-                    ui.horizontal_centered(|ui| Self::clamp_light(ui, p, self.bar_h >= 50.0));   // Volume clamping: in sight
-                });
-            if row {
-                self.dim_row_at = Some(room.response.rect);
-            }
         }
         let stale = self.stale();
         if !stale && self.shared.lock().unwrap().lights.is_none() && self.link.is_some() {
