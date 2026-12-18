@@ -2388,7 +2388,7 @@ impl App {
             };
             let (channel, mut picked) = (self.keys_channel, false);
             let mut kb_moved = false;
-            egui::ComboBox::from_id_salt("keys").selected_text(shown).width(200.0).show_ui(ui, |ui| {
+            egui::ComboBox::from_id_salt("keys").selected_text(shown).width(200.0).height(700.0).show_ui(ui, |ui| {
                 let sources = keys::sources();
                 let open = self.keys.as_ref().map(|k| k.name.clone());
                 let mut pick = |ui: &mut egui::Ui, value: &str, text: &str| {
@@ -2404,17 +2404,6 @@ impl App {
                     pick(ui, name, name);
                 }
                 pick(ui, "-", tr("None"));
-                ui.separator();
-                if ui.checkbox(&mut self.all_keys, tr("Play every keyboard plugged in")).changed() {
-                    picked = true;
-                }
-                ui.separator();
-                ui.label(tr("Send on"));
-                ui.selectable_value(&mut self.keys_channel, 1, tr("Channel 1 (the FM-1's own: the usual one)"));
-                for c in 2..=16u8 {
-                    ui.selectable_value(&mut self.keys_channel, c, trf("Channel {}", &[&c]));
-                }
-                ui.selectable_value(&mut self.keys_channel, 0, tr("As they come (each note on its own channel)"));
                 // each keyboard its own sound: the FM-1 track its notes play (SLOOP: channel 1, 2, 3 = track 1, 2, 3; 10 drums)
                 let playing: Vec<String> = self.keys.iter().chain(self.more_keys.iter()).map(|k| k.name.clone()).collect();
                 if !playing.is_empty() {
@@ -2447,6 +2436,22 @@ impl App {
                         }
                     }
                 }
+                ui.separator();
+                if ui.checkbox(&mut self.all_keys, tr("Play every keyboard plugged in")).changed() {
+                    picked = true;
+                }
+                ui.separator();
+                ui.horizontal(|ui| {
+                    ui.label(tr("Send on"));
+                    let ch_name = |c: u8| if c == 0 { tr("As they come").to_string() } else { trf("Channel {}", &[&c]) };
+                    egui::ComboBox::from_id_salt("keys_ch").selected_text(ch_name(self.keys_channel)).width(150.0).height(400.0).show_ui(ui, |ui| {
+                        ui.selectable_value(&mut self.keys_channel, 1, tr("Channel 1 (the FM-1's own: the usual one)"));
+                        for c in 2..=16u8 {
+                            ui.selectable_value(&mut self.keys_channel, c, trf("Channel {}", &[&c]));
+                        }
+                        ui.selectable_value(&mut self.keys_channel, 0, tr("As they come (each note on its own channel)"));
+                    });
+                });
             });
             if kb_moved {
                 if let Some(o) = self.keys_out.lock().unwrap().clone() {
@@ -2783,6 +2788,38 @@ impl App {
                         self.store();
                     }
                 }).response.on_hover_text(tr("Concert pitch: the A above middle C"));
+            }
+            // Tracks: each keyboard plays its own FM-1 track (SLOOP: channel 1, 2, 3 = track 1, 2, 3; 10 the drums).
+            // Its name over four buttons; the lit one is its track; tap it again and it goes back to the Keys menu's channel.
+            {
+                let playing: Vec<String> = self.keys.iter().chain(self.more_keys.iter()).map(|k| k.name.clone()).collect();
+                let mut moved = false;
+                for port in &playing {
+                    Self::fit(ui, 150.0);
+                    ui.vertical(|ui| {
+                        ui.spacing_mut().item_spacing = egui::vec2(3.0, 2.0);
+                        let name = port.split(|c: char| c == ' ' || c == '(').find(|w| !w.is_empty()).unwrap_or(port);
+                        let mut map = keys::KB_CHANNEL.lock().unwrap();
+                        let cur = map.get(port).copied();
+                        ui.label(egui::RichText::new(trf("{}: track", &[&name])).size(13.0).color(Color32::from_gray(150)));
+                        ui.horizontal(|ui| {
+                            for (c, txt) in [(1u8, "1"), (2, "2"), (3, "3"), (10, "Dr")] {
+                                let on = cur == Some(c);
+                                let b = egui::Button::new(egui::RichText::new(txt).size(15.0).strong()).selected(on).min_size(egui::vec2(32.0, 26.0));
+                                if ui.add(b).on_hover_text(if c == 10 { tr("The drum track (channel 10)").to_string() } else { trf("Track {} (channel {})", &[&c, &c]) }).clicked() {
+                                    if on { map.remove(port); } else { map.insert(port.clone(), c); }
+                                    moved = true;
+                                }
+                            }
+                        });
+                    }).response.on_hover_text(tr("The FM-1 track this keyboard plays: its own sound"));
+                }
+                if moved {
+                    if let Some(o) = self.keys_out.lock().unwrap().clone() {
+                        keys::silence(&o);   // (nothing left hanging on the old track)
+                    }
+                    self.store();
+                }
             }
             // Volume Clamping (volclamp.rs), when the firmware has it: OFF or 10..95 %, and a red light while it's on
             if let Some(cur) = self.vol_clamp() {
