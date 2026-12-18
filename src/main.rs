@@ -3485,18 +3485,19 @@ impl eframe::App for App {
         const BOTH_FOR: Duration = Duration::from_secs(8);
         let recent: Vec<String> = keys::PLAYED_AT.lock().unwrap().iter()
             .filter(|(n, t)| t.elapsed() < BOTH_FOR && open.contains(&n.as_str())).map(|(n, _)| n.clone()).collect();
-        let pair: Option<(String, String)> = (recent.len() >= 2).then(|| {
-            let mut two: Vec<&str> = open.iter().copied().filter(|n| recent.iter().any(|r| r == n)).take(2).collect();
-            two.truncate(2);
-            (two[0].to_string(), two[1].to_string())
-        });
+        // two keyboards plugged in: both panels, always (the first opened on the left, it stays put)
+        let here = keys::plugged_in();
+        let mut both: Vec<&str> = open.iter().copied().filter(|n| here.iter().any(|h| h == n)).collect();
+        both.dedup();
+        let _ = &recent;
+        let pair: Option<(String, String)> = (both.len() >= 2).then(|| (both[0].to_string(), both[1].to_string()));
         match &pair {
             Some((l, r)) => {
                 if controls::showing().as_deref() != Some(l.as_str()) {
                     controls::show(l);
                 }
                 controls::show_second(Some(r));
-                ctx.request_repaint_after(Duration::from_millis(500)); // (back to one panel when it's time)
+                ctx.request_repaint_after(Duration::from_millis(1000)); // (one unplugged: back to one panel)
             }
             None => {
                 controls::show_second(None);
