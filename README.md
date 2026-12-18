@@ -42,7 +42,7 @@ On the other end, my app catches the screen and makes it readable: as big as you
 high-contrast colours if you want, with the spyglass for notes and chords beside it. FM-1 Big Screen runs on Mac, Windows,
 Linux and Android, and iPhone and iPad are coming.
 
-### New in 1.3.60: Big Screen version 2 with a panel, two keyboards, old tunings
+### New in 1.3.60 and 1.3.61: Big Screen version 2 with a panel, two keyboards, old tunings
 
 - **The screen goes out a new way** (David Konsumer's version 2, with SLOOP's new Big Screen build). Before, the FM-1
   sent its screen in pieces with nothing to say when a picture was finished, so you could catch half of one. Now SLOOP
@@ -61,6 +61,8 @@ Linux and Android, and iPhone and iPad are coming.
   them, and the AIK Piano's recordings are now pitch-corrected, so what you hear is within 1 cent of the number shown.
   (The FM-1 itself plays in regular tuning, A 440: when you hear the FM-1, the spyglass shows that.)
 - **The bar stays on** (no more Buttons button), with a small **FM-1 screen** brightness slider in it.
+- **Each keyboard listed once** (1.3.61): a device the system lists twice (after a replug, or a firmware that restarts
+  its USB) shows once in Keys.
 
 Tested on a real FM-1 with the SLOOP 2.8.5 version 2 build (both keyboards, a real knob turn followed, key presses,
 remote knob turns). Not tested yet: Windows and Linux.

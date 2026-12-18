@@ -150,7 +150,13 @@ impl Filter {
 /// Ports that can play the FM-1: everything but the FM-1 itself.
 pub fn sources() -> Vec<String> {
     let Ok(input) = MidiInput::new(APP_NAME) else { return vec![] };
-    input.ports().iter().filter_map(|p| input.port_name(p).ok()).filter(|n| !is_fm1(n)).collect()
+    let mut names: Vec<String> = Vec::new();
+    for n in input.ports().iter().filter_map(|p| input.port_name(p).ok()).filter(|n| !is_fm1(n)) {
+        if !names.contains(&n) {
+            names.push(n);   // (a device listed twice by the system, as after a replug: once)
+        }
+    }
+    names
 }
 
 /// Picked by itself when nothing was chosen: a keyboard, not a virtual port or another app's, nor a
