@@ -16,6 +16,7 @@ mod debug;
 #[cfg(feature = "debugger")]
 mod debugui;
 mod double;
+mod shimmer;
 mod fm1base;
 mod glass;
 mod glyphs;
@@ -559,6 +560,10 @@ struct App {
     sh_toast: Option<(String, Instant)>,
     /// Double (double.rs): the FM-1's sound double-tracked, while kept.
     double: Option<double::Double>,
+    /// Shimmer (shimmer.rs): the FM-1's sound in a shimmer reverb and ping-pong delay, while kept.
+    shimmer: Option<shimmer::Shimmer>,
+    /// Shimmer on: the bottom bar's room shows its sliders (else the buttons).
+    shimmer_view: bool,
     /// Sweeten Voice (voicefx.rs): the microphone cleaned and polished, out of this computer's sound, while kept.
     voice: Option<voicefx::Voice>,
     /// The spyglass's other sources: every MIDI input (listen.rs), and notes heard in the FM-1's sound (pitch.rs).
@@ -735,6 +740,8 @@ impl App {
             sh_presses: shuttle::Presses::default(),
             sh_toast: None,
             double: None,
+            shimmer: None,
+            shimmer_view: false,
             voice: None,
             listen: listen::Listen::default(),
             tour: None,
@@ -759,6 +766,12 @@ impl App {
                 let v: Vec<u32> = saved["double_sliders"].as_array().map(|a| a.iter().filter_map(|x| x.as_u64().map(|x| x as u32)).collect()).unwrap_or_default();
                 let v = if v.len() == 4 { v } else { double::DEFAULTS.to_vec() };
                 for (s, x) in [&double::DELAY, &double::DRIFT, &double::LEVEL, &double::WIDTH].iter().zip(v) {
+                    s.store(x, std::sync::atomic::Ordering::Relaxed);
+                }
+                // and Shimmer's
+                let v: Vec<u32> = saved["shimmer_sliders"].as_array().map(|a| a.iter().filter_map(|x| x.as_u64().map(|x| x as u32)).collect()).unwrap_or_default();
+                let v = if v.len() == 4 { v } else { shimmer::DEFAULTS.to_vec() };
+                for (s, x) in [&shimmer::SPACE, &shimmer::SHIMMER, &shimmer::ECHO, &shimmer::LEVEL].iter().zip(v) {
                     s.store(x, std::sync::atomic::Ordering::Relaxed);
                 }
             },
@@ -915,7 +928,7 @@ impl App {
     fn store(&self) {
         let Some(path) = settings_path() else { return };
         let _ = std::fs::create_dir_all(path.parent().unwrap());
-        let mut s = json!({ "look": self.look.key(), "screen_bright": self.screen_bright, "match_fm1": self.match_fm1, "keys": self.keys_choice, "all_keys": self.all_keys, "keys_channel": self.keys_channel, "kb_channel": keys::KB_CHANNEL.lock().unwrap().clone(), "minilab_declined": self.minilab_declined, "spyglass": self.glass_on, "mirror": self.mirror_on, "smooth": self.smooth_on, "spyglass_float": self.glass_float, "mellotron": self.mellotron_sound, "fm1_with_mellotron": self.fm1_with_mellotron, "sweeten": self.sweeten, "knobs": self.knobs_on, "lights": self.lights_on && !self.lights_auto, "keyboard_controls": controls::remembered(), "last_played": *keys::LAST_PLAYED.lock().unwrap(), "flavor": lookout::TUNING.load(std::sync::atomic::Ordering::Relaxed), "a4": lookout::A4.load(std::sync::atomic::Ordering::Relaxed), "rich_pick": *rich::PICK.lock().unwrap(), "last_firmware": self.last_firmware, "side_by_side": self.side_by_side, "fm1_port": self.port, "locked": self.locked, "language": i18n::choice(), "voice": self.sh_speak, "speak": self.speaker.on, "voice_level": voicefx::LEVEL.load(std::sync::atomic::Ordering::Relaxed), "double_sliders": [double::DELAY.load(std::sync::atomic::Ordering::Relaxed), double::DRIFT.load(std::sync::atomic::Ordering::Relaxed), double::LEVEL.load(std::sync::atomic::Ordering::Relaxed), double::WIDTH.load(std::sync::atomic::Ordering::Relaxed)] });
+        let mut s = json!({ "look": self.look.key(), "screen_bright": self.screen_bright, "match_fm1": self.match_fm1, "keys": self.keys_choice, "all_keys": self.all_keys, "keys_channel": self.keys_channel, "kb_channel": keys::KB_CHANNEL.lock().unwrap().clone(), "minilab_declined": self.minilab_declined, "spyglass": self.glass_on, "mirror": self.mirror_on, "smooth": self.smooth_on, "spyglass_float": self.glass_float, "mellotron": self.mellotron_sound, "fm1_with_mellotron": self.fm1_with_mellotron, "sweeten": self.sweeten, "knobs": self.knobs_on, "lights": self.lights_on && !self.lights_auto, "keyboard_controls": controls::remembered(), "last_played": *keys::LAST_PLAYED.lock().unwrap(), "flavor": lookout::TUNING.load(std::sync::atomic::Ordering::Relaxed), "a4": lookout::A4.load(std::sync::atomic::Ordering::Relaxed), "rich_pick": *rich::PICK.lock().unwrap(), "last_firmware": self.last_firmware, "side_by_side": self.side_by_side, "fm1_port": self.port, "locked": self.locked, "language": i18n::choice(), "voice": self.sh_speak, "speak": self.speaker.on, "voice_level": voicefx::LEVEL.load(std::sync::atomic::Ordering::Relaxed), "double_sliders": [double::DELAY.load(std::sync::atomic::Ordering::Relaxed), double::DRIFT.load(std::sync::atomic::Ordering::Relaxed), double::LEVEL.load(std::sync::atomic::Ordering::Relaxed), double::WIDTH.load(std::sync::atomic::Ordering::Relaxed)], "shimmer_sliders": [shimmer::SPACE.load(std::sync::atomic::Ordering::Relaxed), shimmer::SHIMMER.load(std::sync::atomic::Ordering::Relaxed), shimmer::ECHO.load(std::sync::atomic::Ordering::Relaxed), shimmer::LEVEL.load(std::sync::atomic::Ordering::Relaxed)] });
         #[cfg(feature = "debugger")]
         {
             s["debugger_dark"] = json!(debugui::is_dark());
@@ -1131,6 +1144,50 @@ impl App {
         });
     }
 
+    /// The Shimmer sliders (how long the space lasts, how much climbs an octave, the echo, how loud), in the bottom
+    /// bar's own room while Shimmer is on, as Double's: nothing covers the FM-1's screen, nothing shrinks it.
+    fn shimmer_sliders(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal_top(|ui| {
+            ui.vertical(|ui| {
+                if ui.add_sized([140.0, 32.0], egui::Button::new(tr("Shimmer off")).wrap_mode(egui::TextWrapMode::Extend)).clicked() {
+                    self.toggle_shimmer();
+                }
+                if ui.add_sized([140.0, 32.0], egui::Button::new(tr("Buttons")).wrap_mode(egui::TextWrapMode::Extend)).on_hover_text(tr("The bar's buttons (Sliders there brings these back)")).clicked() {
+                    self.shimmer_view = false;
+                }
+            });
+            ui.vertical(|ui| {
+                ui.spacing_mut().slider_width = 110.0;
+                let mut changed = false;
+                let mut slide = |ui: &mut egui::Ui, a: &std::sync::atomic::AtomicU32, range: std::ops::RangeInclusive<f32>, scale: f32, name: &str, unit: &str, tip: &str| {
+                    let mut v = a.load(std::sync::atomic::Ordering::Relaxed) as f32 / scale;
+                    let r = ui.add(egui::Slider::new(&mut v, range).text(name).suffix(unit).max_decimals(1)).on_hover_text(tip);
+                    if r.changed() {
+                        a.store((v * scale).round() as u32, std::sync::atomic::Ordering::Relaxed);
+                    }
+                    changed |= r.drag_stopped() || (r.changed() && !r.dragged());
+                };
+                ui.horizontal(|ui| {
+                    slide(ui, &shimmer::SPACE, 1.0..=15.0, 10.0, tr("Space"), " s", tr("How long the sound rings on after you let go"));
+                    slide(ui, &shimmer::SHIMMER, 0.0..=100.0, 1.0, tr("Shimmer"), "%", tr("How much of the ringing climbs an octave, glowing"));
+                });
+                ui.horizontal(|ui| {
+                    slide(ui, &shimmer::ECHO, 0.0..=900.0, 1.0, tr("Echo"), " ms", tr("Time between echoes, bouncing left and right (0: no echoes)"));
+                    slide(ui, &shimmer::LEVEL, 0.0..=150.0, 1.0, tr("Level"), "%", tr("How loud the space is, beside the FM-1 itself"));
+                });
+                if ui.button(tr("Reset")).on_hover_text(tr("The Shimmer sliders back to where they start")).clicked() {
+                    for (s, x) in [&shimmer::SPACE, &shimmer::SHIMMER, &shimmer::ECHO, &shimmer::LEVEL].iter().zip(shimmer::DEFAULTS) {
+                        s.store(x, std::sync::atomic::Ordering::Relaxed);
+                    }
+                    changed = true;
+                }
+                if changed {
+                    self.store();
+                }
+            });
+        });
+    }
+
     /// The spyglass follows every source: all MIDI inputs, and (while no MIDI notes come) the notes heard in the FM-1's
     /// sound, so a firmware's own sequencer shows too, whatever it sends.
     fn spyglass_sources(&mut self, ctx: &egui::Context) {
@@ -1294,6 +1351,23 @@ impl App {
                     self.double = Some(d);
                     self.double_view = true;
                     self.sh_say(tr("Double on: a second take of the FM-1").into(), "Double on");
+                }
+                Err(why) => self.sh_say(tr(why).into(), why),
+            }
+        }
+    }
+
+    /// Shimmer (shimmer.rs) on or off: the button.
+    fn toggle_shimmer(&mut self) {
+        if self.shimmer.take().is_some() {
+            self.sh_say(tr("Shimmer off").into(), "Shimmer off");
+        } else {
+            match shimmer::Shimmer::start() {
+                Ok(s) => {
+                    self.shimmer = Some(s);
+                    self.shimmer_view = true;
+                    self.double_view = false;
+                    self.sh_say(tr("Shimmer on: the FM-1 in a big, glowing space").into(), "Shimmer on");
                 }
                 Err(why) => self.sh_say(tr(why).into(), why),
             }
@@ -2679,6 +2753,16 @@ impl App {
             }
             if self.double.is_some() && ui.button(tr("Sliders")).on_hover_text(tr("Double's sliders: Delay, Drift, Level, Width")).clicked() {
                 self.double_view = true;
+                self.shimmer_view = false;
+            }
+            if ui.selectable_label(self.shimmer.is_some(), tr("Shimmer"))
+                .on_hover_text(tr("Shimmer: the FM-1's sound in a big, glowing space. A reverb whose tail climbs an octave, and echoes that bounce left and right: the cinematic Blade Runner sound, with any firmware, nothing to buy. It plays on this computer's sound, with the FM-1 itself."))
+                .clicked() {
+                self.toggle_shimmer();
+            }
+            if self.shimmer.is_some() && ui.button(tr("Sliders")).on_hover_text(tr("Shimmer's sliders: Space, Shimmer, Echo, Level")).clicked() {
+                self.shimmer_view = true;
+                self.double_view = false;
             }
             if ui.selectable_label(self.voice.is_some(), tr("Sweeten Voice"))
                 .on_hover_text(tr("Sweeten Voice: your microphone cleaned and polished, out of this computer's sound. Removes hiss and rumble, evens loud and soft, tames sharp S sounds and harsh ringing, adds warmth and air. Use headphones. Key: W"))
@@ -3259,7 +3343,7 @@ impl App {
 
     /// The spyglass's top line: the Mellotron's or a tuning's when on, else the FM-1's sound; "+ Double" when on.
     fn glass_sound(&self, shared: &Mutex<Shared>) -> Option<String> {
-        lookout::header(mellotron::label().or_else(lookout::label).or_else(|| shared.lock().unwrap().sound.clone().map(|s| format!("FM-1 \u{00B7} {s}"))).map(|s| if double::is_on() { format!("{s} + Double") } else { s }))
+        lookout::header(mellotron::label().or_else(lookout::label).or_else(|| shared.lock().unwrap().sound.clone().map(|s| format!("FM-1 \u{00B7} {s}"))).map(|s| if double::is_on() { format!("{s} + Double") } else { s }).map(|s| if shimmer::is_on() { format!("{s} + Shimmer") } else { s }))
     }
 
     /// The spyglass over the screen area: the first time in the room beside the FM-1's (square,
@@ -3368,7 +3452,7 @@ fn float_ui(ctx: &egui::Context, float: &Mutex<Float>, played: &Mutex<keys::Play
         f.at = at;
         f.dirty = true;
     }
-    let sound = lookout::header(mellotron::label().or_else(lookout::label).or_else(|| shared.lock().unwrap().sound.clone().map(|s| format!("FM-1 \u{00B7} {s}"))).map(|s| if double::is_on() { format!("{s} + Double") } else { s }));
+    let sound = lookout::header(mellotron::label().or_else(lookout::label).or_else(|| shared.lock().unwrap().sound.clone().map(|s| format!("FM-1 \u{00B7} {s}"))).map(|s| if double::is_on() { format!("{s} + Double") } else { s }).map(|s| if shimmer::is_on() { format!("{s} + Shimmer") } else { s }));
     egui::CentralPanel::default().frame(egui::Frame::NONE).show(ctx, |ui| {
         let area = ui.max_rect();
         let (c, d) = (area.center(), f.size);
@@ -3617,6 +3701,12 @@ impl eframe::App for App {
             egui::TopBottomPanel::bottom("buttons").exact_height(self.bar_h).show_separator_line(false)
                 .frame(egui::Frame::new().fill(Color32::from_gray(28)).inner_margin(egui::Margin::same(10)))
                 .show(ctx, |ui| self.double_sliders(ui));
+            ctx.request_repaint_after(BAR_FOR);
+        } else if self.shimmer.is_some() && self.shimmer_view && self.bar_h > 0.0 && !showing_help
+            && self.last_move.elapsed() < BAR_FOR {
+            egui::TopBottomPanel::bottom("buttons").exact_height(self.bar_h).show_separator_line(false)
+                .frame(egui::Frame::new().fill(Color32::from_gray(28)).inner_margin(egui::Margin::same(10)))
+                .show(ctx, |ui| self.shimmer_sliders(ui));
             ctx.request_repaint_after(BAR_FOR);
         } else {
             // the bar: always on (it used to hide after a few seconds; then the screen's level slider and a Buttons button
