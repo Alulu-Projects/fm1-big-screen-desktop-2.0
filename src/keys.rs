@@ -203,6 +203,8 @@ pub fn others(names: &[String], main: Option<&str>) -> Vec<String> {
 
 /// Each keyboard's own channel (its port: 1..16, 0 as they come), chosen in Keys: on SLOOP channel 1, 2, 3 play tracks
 /// 1, 2, 3 and 10 the drums, so each keyboard can play its own sound. A keyboard not here uses the Keys menu's "Send on".
+/// In KB_CHANNEL: the keyboard plays the app's own sound (the Mellotron sound picked in Sound), not the FM-1.
+pub const APP_SOUND: u8 = 100;
 pub static KB_CHANNEL: Mutex<std::collections::BTreeMap<String, u8>> = Mutex::new(std::collections::BTreeMap::new());
 
 /// The keyboard a note was last played on (its port): the panel and the spyglass follow it.
@@ -268,7 +270,10 @@ impl Keys {
                     if crate::controls::feed_port(&port_name, bytes, false) {
                         ctx.request_repaint();
                     }
-                    let ch = KB_CHANNEL.lock().unwrap().get(&port_name).copied().unwrap_or(channel);
+                    let own = KB_CHANNEL.lock().unwrap().get(&port_name).copied();
+                    let app_only = own == Some(APP_SOUND);
+                    let own = own.filter(|&c| c != APP_SOUND);
+                    let ch = own.unwrap_or(channel);
                     let pass = filter.pass(bytes, ch);
                     if pass.is_empty() {
                         return;
@@ -276,7 +281,8 @@ impl Keys {
                     // With the Mellotron on, the keyboard's notes play it instead of the FM-1 (the FM-1's own sound, a
                     // piano say, played under the Mellotron); everything else (knobs, pedal) still goes to the FM-1.
                     // the notes go to the FM-1 too unless it's turned down ("only the Mellotron": its FM-1 light is dark)
-                    let to_fm1 = if crate::mellotron::is_on() && crate::FM1_DOWN.load(std::sync::atomic::Ordering::Relaxed) { without_notes(&pass) } else { pass.clone() };
+                    // (a keyboard with its own FM-1 track picked on the bar always plays that track, Mellotron or not)
+                    let to_fm1 = if app_only || own.is_none() && crate::mellotron::is_on() && crate::FM1_DOWN.load(std::sync::atomic::Ordering::Relaxed) { without_notes(&pass) } else { pass.clone() };
                     let fm1 = out.lock().unwrap().clone();
                     if !to_fm1.is_empty() {
                         if let Some(o) = &fm1 {
@@ -286,7 +292,9 @@ impl Keys {
                     // The Lookout: the synths found play it too; with none of them and no FM-1, the AIK Piano
                     crate::lookout::others(&pass, fm1.is_some());
                     parser.feed(&pass, &mut played.lock().unwrap());
-                    crate::mellotron::feed_keys(&keyboard, &pass); // and the Mellotron, when it's on
+                    if own.is_none() {
+                        crate::mellotron::feed_keys(&keyboard, &pass); // and the Mellotron, when it's on
+                    }
                     ctx.request_repaint(); // the spyglass
                 },
                 (),

@@ -919,3 +919,8 @@ mod import_tests {
         let _ = std::fs::remove_dir_all(&home);
     }
 }
+
+/// A sound list's short name for a button ("violin" → "Violin", two layered → "Violin + Flute").
+pub fn label_of(sound: &str) -> String {
+    sound.split(',').filter(|n| !n.is_empty()).map(|n| if n == crate::rich::ID { "Rich".to_string() } else { pretty(n) }).collect::<Vec<_>>().join(" + ")
+}

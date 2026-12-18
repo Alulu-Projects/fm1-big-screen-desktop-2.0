@@ -1785,7 +1785,8 @@ impl App {
     /// The FM-1's own sound as its light says: down only while the Mellotron is on and the FM-1 light is dark.
     /// (Back up is sent even if another app turned it down.)
     fn apply_fm1_light(&self) {
-        let down = !self.mellotron_sound.is_empty() && !self.fm1_with_mellotron;
+        // (a keyboard with its own FM-1 track picked keeps the FM-1 up: it plays that track)
+        let down = !self.mellotron_sound.is_empty() && !self.fm1_with_mellotron && !keys::KB_CHANNEL.lock().unwrap().values().any(|&c| c != keys::APP_SOUND);
         if !FM1_DOWN.swap(down, std::sync::atomic::Ordering::Relaxed) && !down {
             FM1_UP_ONCE.store(true, std::sync::atomic::Ordering::Relaxed);
         }
@@ -2457,6 +2458,7 @@ impl App {
                 if let Some(o) = self.keys_out.lock().unwrap().clone() {
                     keys::silence(&o);   // (nothing left hanging on the old channel)
                 }
+                self.apply_fm1_light();
                 self.store();
             }
             if picked || self.keys_channel != channel {
@@ -2795,18 +2797,32 @@ impl App {
                 let playing: Vec<String> = self.keys.iter().chain(self.more_keys.iter()).map(|k| k.name.clone()).collect();
                 let mut moved = false;
                 for port in &playing {
-                    Self::fit(ui, 150.0);
+                    Self::fit(ui, if self.mellotron_sound.is_empty() { 150.0 } else { 230.0 });
                     ui.vertical(|ui| {
                         ui.spacing_mut().item_spacing = egui::vec2(3.0, 2.0);
                         let name = port.split(|c: char| c == ' ' || c == '(').find(|w| !w.is_empty()).unwrap_or(port);
                         let mut map = keys::KB_CHANNEL.lock().unwrap();
                         let cur = map.get(port).copied();
-                        ui.label(egui::RichText::new(trf("{}: track", &[&name])).size(13.0).color(Color32::from_gray(150)));
+                        let app = self.mellotron_sound.clone();
+                        let app_name = mellotron::label_of(&app);
+                        // where its sound comes from, said plainly
+                        let says = match cur {
+                            Some(keys::APP_SOUND) => trf("{}: {} (this computer)", &[&name, &app_name]),
+                            Some(10) => trf("{}: FM-1 drums", &[&name]),
+                            Some(c) => trf("{}: FM-1 track {}", &[&name, &c]),
+                            None if app.is_empty() => trf("{}: FM-1", &[&name]),
+                            None if self.fm1_with_mellotron => trf("{}: FM-1 + {}", &[&name, &app_name]),
+                            None => trf("{}: {} (this computer)", &[&name, &app_name]),
+                        };
+                        ui.label(egui::RichText::new(says).size(13.0).color(Color32::from_gray(170)));
                         ui.horizontal(|ui| {
-                            for (c, txt) in [(1u8, "1"), (2, "2"), (3, "3"), (10, "Dr")] {
+                            let mut choices: Vec<(u8, String)> = vec![(1, "1".into()), (2, "2".into()), (3, "3".into()), (10, "Dr".into())];
+                            if !app.is_empty() { choices.push((keys::APP_SOUND, app_name.clone())); }
+                            for (c, txt) in choices {
                                 let on = cur == Some(c);
                                 let b = egui::Button::new(egui::RichText::new(txt).size(15.0).strong()).selected(on).min_size(egui::vec2(32.0, 26.0));
-                                if ui.add(b).on_hover_text(if c == 10 { tr("The drum track (channel 10)").to_string() } else { trf("Track {} (channel {})", &[&c, &c]) }).clicked() {
+                                let tip = match c { 10 => tr("The FM-1's drum track (channel 10)").to_string(), keys::APP_SOUND => trf("{}, played by this computer (not the FM-1)", &[&app_name]), c => trf("The FM-1's track {} (channel {})", &[&c, &c]) };
+                                if ui.add(b).on_hover_text(tip).clicked() {
                                     if on { map.remove(port); } else { map.insert(port.clone(), c); }
                                     moved = true;
                                 }
@@ -2818,6 +2834,7 @@ impl App {
                     if let Some(o) = self.keys_out.lock().unwrap().clone() {
                         keys::silence(&o);   // (nothing left hanging on the old track)
                     }
+                    self.apply_fm1_light();
                     self.store();
                 }
             }
