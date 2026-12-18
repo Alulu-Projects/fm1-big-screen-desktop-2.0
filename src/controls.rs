@@ -470,8 +470,10 @@ fn little_screen(ui: &egui::Ui, k: &Controls, right: Rect) {
         p.text(at, Align2::CENTER_CENTER, s, FontId::proportional(size), c);
     };
     let c = r.center();
-    if let Some(m) = k.mode {
-        text(c - vec2(0.0, r.height() * 0.34), m, w * 0.17, Color32::WHITE);
+    // at the top: whose screen it is ("Arturia" on a MiniLab, "Keystation" on a Keystation), as on the keyboard
+    let top = k.mode.map(String::from).or_else(|| (k.layout == Layout::Keystation).then(|| "Keystation".to_string()));
+    if let Some(m) = top {
+        text(c - vec2(0.0, r.height() * 0.34), &m, w * 0.17, Color32::WHITE);
     }
     if k.at.is_none() {
         text(c, &k.name, w * 0.15, Color32::WHITE);
