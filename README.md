@@ -42,7 +42,7 @@ On the other end, my app catches the screen and makes it readable: as big as you
 high-contrast colours if you want, with the spyglass for notes and chords beside it. FM-1 Big Screen runs on Mac, Windows,
 Linux and Android, and iPhone and iPad are coming.
 
-### Coming next: each keyboard its own sound (in the code, not released yet)
+### New in 1.3.62: each keyboard its own sound
 
 Video: [FM-1 Big Screen - Features](https://youtu.be/xZdgauVCSk4) (one track per keyboard, the app's sitar, Ableton Live,
 FL Studio and GarageBand playing the FM-1 track by track, and FM-1 Knobs). Also in [Español](https://youtu.be/Lg2SYPOCkr4), [Deutsch](https://youtu.be/XmeniVWFvqc) and [日本語](https://youtu.be/BZkk6NAmtUo); [Short](https://youtube.com/shorts/nabxU0B1HXI).
