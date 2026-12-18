@@ -203,6 +203,16 @@ pub fn others(names: &[String], main: Option<&str>) -> Vec<String> {
 
 /// Each keyboard's own channel (its port: 1..16, 0 as they come), chosen in Keys: on SLOOP channel 1, 2, 3 play tracks
 /// 1, 2, 3 and 10 the drums, so each keyboard can play its own sound. A keyboard not here uses the Keys menu's "Send on".
+/// The keyboards plugged in now, looked up at most once a second (for the bar, drawn every frame).
+pub fn plugged_in() -> Vec<String> {
+    static CACHE: Mutex<Option<(std::time::Instant, Vec<String>)>> = Mutex::new(None);
+    let mut c = CACHE.lock().unwrap();
+    if c.as_ref().is_none_or(|(t, _)| t.elapsed().as_millis() >= 1000) {
+        *c = Some((std::time::Instant::now(), sources()));
+    }
+    c.as_ref().unwrap().1.clone()
+}
+
 /// In KB_CHANNEL: the keyboard plays the app's own sound (the Mellotron sound picked in Sound), not the FM-1.
 pub const APP_SOUND: u8 = 100;
 pub static KB_CHANNEL: Mutex<std::collections::BTreeMap<String, u8>> = Mutex::new(std::collections::BTreeMap::new());

@@ -724,7 +724,7 @@ impl App {
                 saved["knobs"].as_bool().unwrap_or(false)
             },
             lights_on: saved["lights"].as_bool().unwrap_or(false),
-            lights_auto: { lookout::TUNING.store(saved["flavor"].as_u64().unwrap_or(0).min(lookout::TUNINGS.len() as u64 - 1) as u8, std::sync::atomic::Ordering::Relaxed); controls::remember(&saved["keyboard_controls"]); if let Some(o) = saved["kb_channel"].as_object() { let mut m = keys::KB_CHANNEL.lock().unwrap(); for (k, v) in o { if let Some(c) = v.as_u64() { m.insert(k.clone(), c.min(16) as u8); } } } *keys::LAST_PLAYED.lock().unwrap() = saved["last_played"].as_str().map(String::from); lookout::A4.store(saved["a4"].as_u64().unwrap_or(440).clamp(400, 480) as u16, std::sync::atomic::Ordering::Relaxed); false },
+            lights_auto: { lookout::TUNING.store(saved["flavor"].as_u64().unwrap_or(0).min(lookout::TUNINGS.len() as u64 - 1) as u8, std::sync::atomic::Ordering::Relaxed); controls::remember(&saved["keyboard_controls"]); if let Some(o) = saved["kb_channel"].as_object() { let mut m = keys::KB_CHANNEL.lock().unwrap(); for (k, v) in o { if let Some(c) = v.as_u64() { m.insert(k.clone(), if c == keys::APP_SOUND as u64 { keys::APP_SOUND } else { c.min(16) as u8 }); } } } *keys::LAST_PLAYED.lock().unwrap() = saved["last_played"].as_str().map(String::from); lookout::A4.store(saved["a4"].as_u64().unwrap_or(440).clamp(400, 480) as u16, std::sync::atomic::Ordering::Relaxed); false },
             knobs: knobs::Knobs::default(),
             #[cfg(feature = "debugger")]
             dbg: debugui::DebugUi::default(),
@@ -2406,7 +2406,8 @@ impl App {
                 }
                 pick(ui, "-", tr("None"));
                 // each keyboard its own sound: the FM-1 track its notes play (SLOOP: channel 1, 2, 3 = track 1, 2, 3; 10 drums)
-                let playing: Vec<String> = self.keys.iter().chain(self.more_keys.iter()).map(|k| k.name.clone()).collect();
+                let here = keys::plugged_in();
+                let playing: Vec<String> = self.keys.iter().chain(self.more_keys.iter()).map(|k| k.name.clone()).filter(|n| here.contains(n)).collect();
                 if !playing.is_empty() {
                     ui.separator();
                     ui.label(egui::RichText::new(tr("Each keyboard's sound (the FM-1 track it plays)")).strong());
@@ -2794,10 +2795,14 @@ impl App {
             // Tracks: each keyboard plays its own FM-1 track (SLOOP: channel 1, 2, 3 = track 1, 2, 3; 10 the drums).
             // Its name over four buttons; the lit one is its track; tap it again and it goes back to the Keys menu's channel.
             {
-                let playing: Vec<String> = self.keys.iter().chain(self.more_keys.iter()).map(|k| k.name.clone()).collect();
+                // only the keyboards plugged in right now (one keyboard: one row; unplug it and its row goes)
+                let here = keys::plugged_in();
+                let mut playing: Vec<String> = self.keys.iter().chain(self.more_keys.iter()).map(|k| k.name.clone()).filter(|n| here.contains(n)).collect();
+                playing.dedup();
+                if !playing.is_empty() { ui.ctx().request_repaint_after(std::time::Duration::from_millis(1200)); }
                 let mut moved = false;
                 for port in &playing {
-                    Self::fit(ui, if self.mellotron_sound.is_empty() { 150.0 } else { 230.0 });
+                    Self::fit(ui, if self.mellotron_sound.is_empty() { 190.0 } else { 250.0 });
                     ui.vertical(|ui| {
                         ui.spacing_mut().item_spacing = egui::vec2(3.0, 2.0);
                         let name = port.split(|c: char| c == ' ' || c == '(').find(|w| !w.is_empty()).unwrap_or(port);
@@ -2807,14 +2812,24 @@ impl App {
                         let app_name = mellotron::label_of(&app);
                         // where its sound comes from, said plainly
                         let says = match cur {
-                            Some(keys::APP_SOUND) => trf("{}: {} (this computer)", &[&name, &app_name]),
-                            Some(10) => trf("{}: FM-1 drums", &[&name]),
-                            Some(c) => trf("{}: FM-1 track {}", &[&name, &c]),
-                            None if app.is_empty() => trf("{}: FM-1", &[&name]),
-                            None if self.fm1_with_mellotron => trf("{}: FM-1 + {}", &[&name, &app_name]),
-                            None => trf("{}: {} (this computer)", &[&name, &app_name]),
+                            Some(keys::APP_SOUND) => trf("{} (this computer)", &[&app_name]),
+                            Some(10) => tr("FM-1 drums").to_string(),
+                            Some(c) => trf("FM-1 track {}", &[&c]),
+                            None if app.is_empty() => tr("FM-1").to_string(),
+                            None if self.fm1_with_mellotron => trf("FM-1 + {}", &[&app_name]),
+                            None => trf("{} (this computer)", &[&app_name]),
                         };
-                        ui.label(egui::RichText::new(says).size(13.0).color(Color32::from_gray(170)));
+                        // the keyboard's name in a brass frame, then where its sound comes from
+                        let brass = Color32::from_rgb(201, 160, 72);
+                        ui.horizontal(|ui| {
+                            egui::Frame::new()
+                                .stroke(egui::Stroke::new(1.5_f32, brass))
+                                .corner_radius(5.0)
+                                .fill(Color32::from_rgb(34, 28, 16))
+                                .inner_margin(egui::Margin::symmetric(6, 1))
+                                .show(ui, |ui| { ui.label(egui::RichText::new(name).size(13.0).strong().color(Color32::from_rgb(236, 206, 140))); });
+                            ui.label(egui::RichText::new(says).size(13.0).color(Color32::from_gray(170)));
+                        });
                         ui.horizontal(|ui| {
                             let mut choices: Vec<(u8, String)> = vec![(1, "1".into()), (2, "2".into()), (3, "3".into()), (10, "Dr".into())];
                             if !app.is_empty() { choices.push((keys::APP_SOUND, app_name.clone())); }
