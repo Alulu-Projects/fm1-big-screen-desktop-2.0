@@ -42,6 +42,10 @@ On the other end, my app catches the screen and makes it readable: as big as you
 high-contrast colours if you want, with the spyglass for notes and chords beside it. FM-1 Big Screen runs on Mac, Windows,
 Linux and Android, and iPhone and iPad are coming.
 
+### New in 1.3.65: Shimmer, the cinematic sound out of the box
+
+**Shimmer** (in the bar, beside Double) puts the FM-1's sound in a big, glowing space, with any firmware and nothing to buy: a **shimmer reverb** whose tail climbs an octave as it fades, and **echoes that bounce left and right**. It's the "Blade Runner" sound players get in a music program with two paid plug-ins (a shimmer reverb and a ping-pong delay). Like Double, the FM-1's USB sound comes in and only the effect plays on this computer's sound, so you hear the FM-1 itself plus the space around it. **Sliders** (remembered): **Space** (how long it rings, 1 to 15 s), **Shimmer** (how much climbs the octave), **Echo** (time between bounces, 0 for none), **Level**.
+
 ### New in 1.3.64: the Keystation's own buttons work the FM-1
 
 On a Keystation 49 MK3, the buttons on its top left now do something on the FM-1, not only light up on screen: **Play**, **Stop** and **Rec** start, stop and record; **Up** and **Down** turn SELECT (on SLOOP's main page that's the tempo; on other pages it moves along the choices); **Left** and **Right** turn PRESETS (the sound before or after); the **middle** button presses SEL. The panel's little screen says what each one moved.
