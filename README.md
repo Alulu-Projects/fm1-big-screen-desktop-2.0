@@ -45,7 +45,7 @@ Linux and Android, and iPhone and iPad are coming.
 ### Coming next: each keyboard its own sound (in the code, not released yet)
 
 Video: [FM-1 Big Screen - Features](https://youtu.be/xZdgauVCSk4) (one track per keyboard, the app's sitar, Ableton Live,
-FL Studio and GarageBand playing the FM-1 track by track, and FM-1 Knobs).
+FL Studio and GarageBand playing the FM-1 track by track, and FM-1 Knobs). Also in [Español](https://youtu.be/Lg2SYPOCkr4), [Deutsch](https://youtu.be/XmeniVWFvqc) and [日本語](https://youtu.be/BZkk6NAmtUo); [Short](https://youtube.com/shorts/nabxU0B1HXI).
 
 - **Each keyboard plays its own sound.** In each keyboard's panel beside the FM-1 screen, the buttons **1 2 3 Dr**
   pick the FM-1 track it plays: on SLOOP, channel 1, 2 and 3 play tracks 1, 2 and 3 (AIK GRAND, WURLI, TAJ MAHAL
