@@ -67,9 +67,11 @@ impl Ring {
     }
 
     /// The last WINDOW of the sound, starting where the wave crosses zero going up (searched within one period at
-    /// `hz`, the note played), so it stands still like an oscilloscope's. Scaled so the loudest point is ±1; none
+    /// `hz`, the note played), so it stands still like an oscilloscope's. Scaled so a loud sound's loudest point is ±1 (a quiet one smaller); none
     /// while it's silent.
     pub fn wave(&self, hz: f64) -> Option<Vec<f32>> {
+        const FAINT: f32 = 0.01;   // -40 dB
+        const FULL: f32 = 0.25;    // -12 dB and up fills the height
         if !self.listening() {
             return None;
         }
@@ -83,10 +85,14 @@ impl Ring {
         let start = (first..=last_start).rev().find(|&i| self.at(i - 1) < 0.0 && self.at(i) >= 0.0).unwrap_or(last_start);
         let mut w: Vec<f32> = (0..span).map(|i| self.at(start + i)).collect();
         let peak = w.iter().fold(0.0f32, |m, s| m.max(s.abs()));
-        if peak < 0.002 {
+        // Too faint to hear (below about -40 dB: a stuck note at velocity 1, the line's hiss): no wave. A loud sound
+        // fills the height; a quiet one is drawn smaller, as quiet as it is (it used to be stretched to full height,
+        // so a sound nobody could hear looked like one playing)
+        if peak < FAINT {
             return None;
         }
-        w.iter_mut().for_each(|s| *s /= peak);
+        let scale = peak.max(FULL);
+        w.iter_mut().for_each(|s| *s /= scale);
         Some(w)
     }
 }
@@ -166,6 +172,22 @@ mod tests {
         assert_eq!(w.len(), 960);
         assert!(w[0].abs() < 0.1 && w[1] > w[0]);
         assert!((w.iter().fold(0.0f32, |m, s| m.max(s.abs())) - 1.0).abs() < 1e-5);
+    }
+
+    #[test]
+    fn a_sound_too_faint_to_hear_is_no_wave_and_a_quiet_one_is_small() {
+        let fill = |amp: f32| {
+            let mut r = Ring::default();
+            for i in 0..KEEP {
+                r.push(amp * (i as f32 * 311.0 * std::f32::consts::TAU / 48000.0).sin());
+            }
+            r.last = Some(Instant::now());
+            r
+        };
+        assert!(fill(0.0036).wave(311.0).is_none(), "-49 dB (a stuck note at velocity 1) shows nothing");
+        let w = fill(0.05).wave(311.0).unwrap();
+        let top = w.iter().fold(0.0f32, |m, s| m.max(s.abs()));
+        assert!((top - 0.2).abs() < 0.01, "a quiet sound is drawn a fifth of the height: {top}");
     }
 
     #[test]
