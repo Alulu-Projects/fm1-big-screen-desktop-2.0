@@ -42,6 +42,10 @@ On the other end, my app catches the screen and makes it readable: as big as you
 high-contrast colours if you want, with the spyglass for notes and chords beside it. FM-1 Big Screen runs on Mac, Windows,
 Linux and Android, and iPhone and iPad are coming.
 
+### New in 1.3.67: the Spyglass's wave shows how loud the sound is
+
+The Spyglass draws a loud sound full height and a quiet one smaller. A sound too faint to hear (a note stuck at the softest velocity, the line's hiss) shows no wave at all. Before, every sound was stretched to full height, so one nobody could hear looked like a note playing.
+
 ### New in 1.3.66: the Shimmer and Double sliders stay
 
 Shimmer's and Double's sliders now stay in the bar until you click **Buttons**. Before, they went away 4 seconds after the mouse stopped moving.
