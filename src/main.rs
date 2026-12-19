@@ -441,6 +441,35 @@ fn settings_path() -> Option<PathBuf> {
     Some(dirs::config_dir()?.join(SETTINGS_DIR).join("settings.json"))
 }
 
+/// Each FM-1's own look when several are plugged in: its colour (its border and the label over its screen), how thick
+/// the border is (0 none, 1 thin, 2 medium, 3 thick) and a name the user gave it (empty: "FM-1 2 · SHRUB").
+/// Kept by port, in settings "unit_looks".
+#[derive(Clone, PartialEq)]
+struct UnitLook {
+    color: [u8; 3],
+    border: u8,
+    name: String,
+}
+
+/// The colours given at first, one per FM-1 in order: easy to tell apart, also for colour-blind eyes (blue, orange,
+/// green, pink, sky, yellow, purple, red).
+const UNIT_COLORS: [[u8; 3]; 8] = [[60, 130, 240], [245, 140, 30], [40, 190, 100], [235, 90, 170], [90, 210, 235], [240, 215, 50], [160, 100, 230], [225, 60, 60]];
+const BORDER_PX: [f32; 4] = [0.0, 3.0, 6.0, 11.0];
+
+impl UnitLook {
+    fn first(k: usize) -> Self {
+        UnitLook { color: UNIT_COLORS[k % UNIT_COLORS.len()], border: 2, name: String::new() }
+    }
+    fn color32(&self) -> Color32 {
+        Color32::from_rgb(self.color[0], self.color[1], self.color[2])
+    }
+    /// Black or white writing, whichever reads better on the colour.
+    fn ink(&self) -> Color32 {
+        let [r, g, b] = self.color.map(|c| c as f32);
+        if 0.299 * r + 0.587 * g + 0.114 * b > 150.0 { Color32::BLACK } else { Color32::WHITE }
+    }
+}
+
 /// Another FM-1 plugged in at the same time, linked and listening, while the bar works with the one selected (which
 /// lives in App's own fields; a tab swaps them).
 struct Unit {
@@ -461,6 +490,8 @@ struct App {
     others: Vec<Unit>,
     /// All the FM-1s' screens at once, side by side (else the selected one, big).
     side_by_side: bool,
+    /// Each FM-1's colour, border and name (by port), for telling several apart at a glance.
+    unit_looks: std::collections::HashMap<String, UnitLook>,
     /// Locked: Big Knobs and the Key Lights strip work every FM-1 at once (unlocked: the one picked).
     locked: bool,
     /// An install asked for while several FM-1s were plugged in: said why not, until then.
@@ -685,6 +716,11 @@ impl App {
             port: saved["fm1_port"].as_str().unwrap_or("").to_string(),   // the one picked last time, if it's there
             others: Vec::new(),
             side_by_side: saved["side_by_side"].as_bool().unwrap_or(false),
+            unit_looks: saved["unit_looks"].as_object().map(|m| m.iter().filter_map(|(port, v)| {
+                let c = v["color"].as_array()?;
+                let c = [c.first()?.as_u64()? as u8, c.get(1)?.as_u64()? as u8, c.get(2)?.as_u64()? as u8];
+                Some((port.clone(), UnitLook { color: c, border: v["border"].as_u64().unwrap_or(2).min(3) as u8, name: v["name"].as_str().unwrap_or("").to_string() }))
+            }).collect()).unwrap_or_default(),
             locked: saved["locked"].as_bool().unwrap_or(false),
             multi_install_note: None,
             scanner: MidiOutput::new(APP_NAME).ok(),
@@ -928,7 +964,7 @@ impl App {
     fn store(&self) {
         let Some(path) = settings_path() else { return };
         let _ = std::fs::create_dir_all(path.parent().unwrap());
-        let mut s = json!({ "look": self.look.key(), "screen_bright": self.screen_bright, "match_fm1": self.match_fm1, "keys": self.keys_choice, "all_keys": self.all_keys, "keys_channel": self.keys_channel, "kb_channel": keys::KB_CHANNEL.lock().unwrap().clone(), "minilab_declined": self.minilab_declined, "spyglass": self.glass_on, "mirror": self.mirror_on, "smooth": self.smooth_on, "spyglass_float": self.glass_float, "mellotron": self.mellotron_sound, "fm1_with_mellotron": self.fm1_with_mellotron, "sweeten": self.sweeten, "knobs": self.knobs_on, "lights": self.lights_on && !self.lights_auto, "keyboard_controls": controls::remembered(), "last_played": *keys::LAST_PLAYED.lock().unwrap(), "flavor": lookout::TUNING.load(std::sync::atomic::Ordering::Relaxed), "a4": lookout::A4.load(std::sync::atomic::Ordering::Relaxed), "rich_pick": *rich::PICK.lock().unwrap(), "last_firmware": self.last_firmware, "side_by_side": self.side_by_side, "fm1_port": self.port, "locked": self.locked, "language": i18n::choice(), "voice": self.sh_speak, "speak": self.speaker.on, "voice_level": voicefx::LEVEL.load(std::sync::atomic::Ordering::Relaxed), "double_sliders": [double::DELAY.load(std::sync::atomic::Ordering::Relaxed), double::DRIFT.load(std::sync::atomic::Ordering::Relaxed), double::LEVEL.load(std::sync::atomic::Ordering::Relaxed), double::WIDTH.load(std::sync::atomic::Ordering::Relaxed)], "shimmer_sliders": [shimmer::SPACE.load(std::sync::atomic::Ordering::Relaxed), shimmer::SHIMMER.load(std::sync::atomic::Ordering::Relaxed), shimmer::ECHO.load(std::sync::atomic::Ordering::Relaxed), shimmer::LEVEL.load(std::sync::atomic::Ordering::Relaxed)] });
+        let mut s = json!({ "look": self.look.key(), "screen_bright": self.screen_bright, "match_fm1": self.match_fm1, "keys": self.keys_choice, "all_keys": self.all_keys, "keys_channel": self.keys_channel, "kb_channel": keys::KB_CHANNEL.lock().unwrap().clone(), "minilab_declined": self.minilab_declined, "spyglass": self.glass_on, "mirror": self.mirror_on, "smooth": self.smooth_on, "spyglass_float": self.glass_float, "mellotron": self.mellotron_sound, "fm1_with_mellotron": self.fm1_with_mellotron, "sweeten": self.sweeten, "knobs": self.knobs_on, "lights": self.lights_on && !self.lights_auto, "keyboard_controls": controls::remembered(), "last_played": *keys::LAST_PLAYED.lock().unwrap(), "flavor": lookout::TUNING.load(std::sync::atomic::Ordering::Relaxed), "a4": lookout::A4.load(std::sync::atomic::Ordering::Relaxed), "rich_pick": *rich::PICK.lock().unwrap(), "last_firmware": self.last_firmware, "side_by_side": self.side_by_side, "unit_looks": self.unit_looks.iter().map(|(k, l)| (k.clone(), json!({ "color": l.color, "border": l.border, "name": l.name }))).collect::<serde_json::Map<String, serde_json::Value>>(), "fm1_port": self.port, "locked": self.locked, "language": i18n::choice(), "voice": self.sh_speak, "speak": self.speaker.on, "voice_level": voicefx::LEVEL.load(std::sync::atomic::Ordering::Relaxed), "double_sliders": [double::DELAY.load(std::sync::atomic::Ordering::Relaxed), double::DRIFT.load(std::sync::atomic::Ordering::Relaxed), double::LEVEL.load(std::sync::atomic::Ordering::Relaxed), double::WIDTH.load(std::sync::atomic::Ordering::Relaxed)], "shimmer_sliders": [shimmer::SPACE.load(std::sync::atomic::Ordering::Relaxed), shimmer::SHIMMER.load(std::sync::atomic::Ordering::Relaxed), shimmer::ECHO.load(std::sync::atomic::Ordering::Relaxed), shimmer::LEVEL.load(std::sync::atomic::Ordering::Relaxed)] });
         #[cfg(feature = "debugger")]
         {
             s["debugger_dark"] = json!(debugui::is_dark());
@@ -987,7 +1023,14 @@ impl App {
             if self.link.as_ref().is_some_and(lost) {
                 self.link = None;
             }
-            self.others.retain(|u| u.link.as_ref().is_some_and(|l| !lost(l)));
+            // (testing several FM-1s with one: FM1_FAKE_UNITS=n adds n placeholders, kept though they have no link)
+            if self.others.iter().all(|u| !u.port.starts_with("FAKE FM-1")) {
+                let n = std::env::var("FM1_FAKE_UNITS").ok().and_then(|v| v.parse::<usize>().ok()).unwrap_or(0).min(7);
+                for i in 0..n {
+                    self.others.push(Unit { port: format!("FAKE FM-1 {}", i + 2), shared: Arc::default(), link: None, texture: None, firmware_checked: true, glass: Default::default() });
+                }
+            }
+            self.others.retain(|u| u.port.starts_with("FAKE FM-1") || u.link.as_ref().is_some_and(|l| !lost(l)));
             if self.link.is_none() && !ports.contains(&self.port) && !self.others.is_empty() {
                 self.select(0);                       // the selected FM-1 went: the next one takes its place
             }
@@ -1692,6 +1735,51 @@ impl App {
         }
         v.sort_by(|a, b| a.0.cmp(&b.0));
         v
+    }
+
+    /// FM-1 number k's (from 0, in units_in_order) look: the user's, else its first colour.
+    fn look_of(&self, port: &str, k: usize) -> UnitLook {
+        if let Some(l) = self.unit_looks.get(port) {
+            return l.clone();
+        }
+        // a first colour none of the others plugged in has (theirs, chosen or first, come before it in order)
+        let units = self.units_in_order();
+        let mut taken: Vec<[u8; 3]> = units.iter().filter(|u| u.0 != port).filter_map(|u| self.unit_looks.get(&u.0).map(|l| l.color)).collect();
+        let mut pick = UnitLook::first(0).color;
+        for (j, u) in units.iter().enumerate() {
+            if self.unit_looks.contains_key(&u.0) { continue; }
+            pick = (0..UNIT_COLORS.len()).map(|d| UNIT_COLORS[(j + d) % UNIT_COLORS.len()]).find(|c| !taken.contains(c)).unwrap_or(UNIT_COLORS[j % UNIT_COLORS.len()]);
+            taken.push(pick);
+            if u.0 == port { break; }
+        }
+        if !units.iter().any(|u| u.0 == port) { pick = UNIT_COLORS[k % UNIT_COLORS.len()]; }
+        UnitLook { color: pick, ..UnitLook::first(k) }
+    }
+
+    /// The right-click menu of an FM-1's screen or label: its colour, border and name. Returns the look changed.
+    fn look_menu(ui: &mut egui::Ui, look: &UnitLook, default_name: &str) -> Option<UnitLook> {
+        let mut l = look.clone();
+        ui.label(egui::RichText::new(tr("This FM-1's colour")).strong());
+        ui.horizontal(|ui| {
+            for c in UNIT_COLORS {
+                let (rect, resp) = ui.allocate_exact_size(vec2(26.0, 26.0), egui::Sense::click());
+                ui.painter().rect_filled(rect, 5.0, Color32::from_rgb(c[0], c[1], c[2]));
+                if l.color == c {
+                    ui.painter().rect_stroke(rect.expand(2.0), 6.0, egui::Stroke::new(2.0_f32, Color32::WHITE), egui::StrokeKind::Outside);
+                }
+                if resp.clicked() { l.color = c; }
+            }
+            ui.color_edit_button_srgb(&mut l.color).on_hover_text(tr("Any colour"));
+        });
+        ui.label(egui::RichText::new(tr("Border")).strong());
+        ui.horizontal(|ui| {
+            for (b, t) in [(0u8, tr("None")), (1, tr("Thin")), (2, tr("Medium")), (3, tr("Thick"))] {
+                ui.selectable_value(&mut l.border, b, t);
+            }
+        });
+        ui.label(egui::RichText::new(tr("Name")).strong());
+        ui.add(egui::TextEdit::singleline(&mut l.name).hint_text(default_name).desired_width(240.0));
+        (l != *look).then_some(l)
     }
 
     /// A tab's name: "FM-1 2 · SHRUB" (its number, then what it runs when it said so).
@@ -2442,17 +2530,28 @@ impl App {
             ui.horizontal_wrapped(|ui| {
             let units = self.units_in_order();
             let mut pick: Option<usize> = None;
+            let mut changed_look: Option<(String, UnitLook)> = None;
             for (n, (port, selected, other)) in units.iter().enumerate() {
                 let shared = match other { Some(i) => self.others[*i].shared.clone(), None => self.shared.clone() };
-                let name = Self::unit_name(n + 1, &shared, port);
-                let tab = egui::Button::new(egui::RichText::new(&name).strong().color(if *selected { Color32::BLACK } else { Color32::WHITE }))
-                    .fill(if *selected { Color32::from_rgb(255, 210, 31) } else { Color32::from_gray(55) });
+                let auto_name = Self::unit_name(n + 1, &shared, port);
+                let look = self.look_of(port, n);
+                // the tab in the FM-1's own colour (as its label and border in Side by side); the one picked: a yellow ring and ▶
+                let name = format!("{}{}", if *selected { "▶ " } else { "" }, if look.name.trim().is_empty() { auto_name.clone() } else { format!("{} · {}", n + 1, look.name.trim()) });
+                let tab = egui::Button::new(egui::RichText::new(&name).strong().color(look.ink())).fill(look.color32())
+                    .stroke(if *selected { egui::Stroke::new(3.0_f32, Color32::from_rgb(255, 210, 31)) } else { egui::Stroke::NONE });
                 Self::fit(ui, Self::width_for(ui, &[name.as_str()]) + 8.0);
-                if ui.add_sized([Self::width_for(ui, &[name.as_str()]) + 8.0, h], tab)
-                    .on_hover_text(if *selected { tr("This FM-1: the buttons, Big Knobs, Key Lights and the keyboard work with it") } else { tr("Click to work with this FM-1") })
-                    .clicked() {
+                let resp = ui.add_sized([Self::width_for(ui, &[name.as_str()]) + 8.0, h], tab)
+                    .on_hover_text(if *selected { tr("This FM-1: the buttons, Big Knobs, Key Lights and the keyboard work with it. Right-click: its colour, border and name") } else { tr("Click to work with this FM-1. Right-click: its colour, border and name") });
+                if resp.clicked() {
                     pick = *other;
                 }
+                resp.context_menu(|ui| {
+                    if let Some(l) = Self::look_menu(ui, &look, &auto_name) { changed_look = Some((port.clone(), l)); }
+                });
+            }
+            if let Some((port, l)) = changed_look {
+                self.unit_looks.insert(port, l);
+                self.store();
             }
             if let Some(i) = pick {
                 self.select(i);
@@ -3272,6 +3371,7 @@ impl App {
         let rows = n.div_ceil(cols);
         let cell = vec2(area.width() / cols as f32, area.height() / rows as f32);
         let mut pick: Option<usize> = None;
+        let mut changed_look: Option<(String, UnitLook)> = None;
         for (k, (port, selected, other)) in units.iter().enumerate() {
             let at = area.min + vec2((k % cols) as f32 * cell.x, (k / cols) as f32 * cell.y);
             let r = Rect::from_min_size(at, cell).shrink(6.0);
@@ -3279,13 +3379,22 @@ impl App {
                 Some(i) => (self.others[*i].shared.clone(), self.others[*i].texture.clone()),
                 None => (self.shared.clone(), self.texture.clone()),
             };
-            let name = Self::unit_name(k + 1, &shared, port);
+            let auto_name = Self::unit_name(k + 1, &shared, port);
+            let look = self.look_of(port, k);
+            let name = if look.name.trim().is_empty() { auto_name.clone() } else { format!("{} · {}", k + 1, look.name.trim()) };
             let own_glass = self.glass_on && !(*selected && self.glass_float);
             let (screen, _) = side_layout(r, own_glass);
             let label = Rect::from_min_size(Pos2::new(screen.left(), screen.top() - 34.0), vec2(screen.width(), 30.0));   // right above it
             let p = ui.painter();
-            p.text(label.center(), Align2::CENTER_CENTER, &name, FontId::proportional(22.0),
-                if *selected { Color32::from_rgb(255, 210, 31) } else { Color32::from_gray(200) });
+            // the label: a tag in the FM-1's colour, as wide as its name, over the screen's middle
+            let font = FontId::proportional(22.0);
+            let w = (p.layout_no_wrap(name.clone(), font.clone(), Color32::WHITE).size().x + 28.0).min(label.width());
+            let tag = Rect::from_center_size(label.center(), vec2(w, label.height()));
+            p.rect_filled(tag, 8.0, look.color32());
+            if *selected {
+                p.rect_stroke(tag.expand(2.0), 9.0, egui::Stroke::new(3.0_f32, Color32::from_rgb(255, 210, 31)), egui::StrokeKind::Outside);
+            }
+            p.text(tag.center(), Align2::CENTER_CENTER, &name, font, look.ink());
             match &tex {
                 Some(t) if self.mirror_on => {
                     p.image(t.id(), screen, Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)), self.dim_tint);
@@ -3294,18 +3403,30 @@ impl App {
                     p.text(screen.center(), Align2::CENTER_CENTER, "…", FontId::proportional(40.0), Color32::WHITE);
                 }
             }
+            // its border in its colour; the one picked also has the yellow ring outside it
+            let bw = BORDER_PX[look.border.min(3) as usize];
+            if bw > 0.0 {
+                p.rect_stroke(screen.expand(1.0), 4.0, egui::Stroke::new(bw, look.color32()), egui::StrokeKind::Outside);
+            }
             if *selected {
-                p.rect_stroke(screen.expand(4.0), 6.0, egui::Stroke::new(4.0_f32, Color32::from_rgb(255, 210, 31)), egui::StrokeKind::Outside);
+                p.rect_stroke(screen.expand(1.0 + bw + 3.0), 6.0, egui::Stroke::new(4.0_f32, Color32::from_rgb(255, 210, 31)), egui::StrokeKind::Outside);
             }
             let resp = ui.interact(screen.union(label), ui.id().with(("unit", k)), egui::Sense::click());
+            resp.context_menu(|ui| {
+                if let Some(l) = Self::look_menu(ui, &look, &auto_name) { changed_look = Some((port.clone(), l)); }
+            });
             if !*selected {
                 if resp.hovered() {
                     ctx.set_cursor_icon(egui::CursorIcon::PointingHand);
                 }
-                if resp.on_hover_text(tr("Click to work with this FM-1")).clicked() {
+                if resp.on_hover_text(tr("Click to work with this FM-1. Right-click: its colour, border and name")).clicked() {
                     pick = *other;
                 }
             }
+        }
+        if let Some((port, l)) = changed_look {
+            self.unit_looks.insert(port, l);
+            self.store();
         }
         if let Some(i) = pick {
             self.select(i);
