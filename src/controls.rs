@@ -641,8 +641,12 @@ mod tests {
         assert_eq!((k.head.as_str(), k.value.as_str()), ("C4", "80"));
     }
 
+    /// The tests that press buttons take turns: they share the list take_pressed() empties.
+    static PRESS_TESTS: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
     #[test]
     fn the_keystations_buttons_work_the_fm1() {
+        let _turn = PRESS_TESTS.lock().unwrap_or_else(|e| e.into_inner());   // (the pressed list is shared: one test at a time)
         let mut k = Controls::new("Keystation 49 MK3 (USB MIDI)");
         take_pressed();
         for n in [94, 96, 98, 100, 0x10] {
@@ -655,6 +659,7 @@ mod tests {
 
     #[test]
     fn the_keystations_left_end() {
+        let _turn = PRESS_TESTS.lock().unwrap_or_else(|e| e.into_inner());
         let mut k = Controls::new("Keystation 49 MK3 (USB MIDI)");
         assert_eq!(k.name, "Keystation 49 MK3");
         k.feed(&[0xBC, 7, 127], false);
