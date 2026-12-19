@@ -441,6 +441,9 @@ pub fn say(text: &str) {
     if std::env::var("FM1_SPEAK_MUTE").is_ok_and(|v| v == "1") {
         return; // testing: the log only
     }
+    if cfg!(test) {
+        return; // the tests never speak out loud (a_line_is_said_once_it_holds_still said "piano" each run)
+    }
     #[cfg(target_os = "macos")]
     if voiceover_announce(text) {
         if std::env::var("FM1_SPEAK_LOG").is_ok_and(|v| v == "1") {

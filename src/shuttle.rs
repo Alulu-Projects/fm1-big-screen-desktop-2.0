@@ -150,6 +150,9 @@ impl Decoder {
 
 /// Says `text` out loud (the system's voice), cutting off whatever it was saying.
 pub fn say(text: &str) {
+    if cfg!(test) {
+        return; // the tests never speak out loud
+    }
     static NOW: Mutex<Option<Child>> = Mutex::new(None);
     let mut now = NOW.lock().unwrap();
     if let Some(mut c) = now.take() {
