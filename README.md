@@ -16,9 +16,17 @@ It's live. Turn a knob, press a button, play a note, and the big screen changes 
 It also plays the FM-1 from a keyboard (**Keys**) and shows the notes and chords you play in a
 **spyglass** beside the screen, and on a Mac it works over **Bluetooth** as well as USB.
 
-Free, for **Mac, Windows and Linux**, and on **Android** as
-[FM-1 Big Screen + Spyglass](https://github.com/pfkellogg/fm1-big-screen-android) (the same app for tablets and
-phones).
+## Download (free, for every device)
+
+| Device | Max (with Mellotrons) | Basic (smaller) |
+|---|---|---|
+| Mac (Apple silicon and Intel) | [FM-1-Mirror-mac.zip](https://github.com/pfkellogg/fm1-big-screen/releases/latest/download/FM-1-Mirror-mac.zip) | [FM-1-Mirror-mac-lite.zip](https://github.com/pfkellogg/fm1-big-screen/releases/latest/download/FM-1-Mirror-mac-lite.zip) |
+| Windows 10 and 11 | [FM-1-Mirror-windows.exe](https://github.com/pfkellogg/fm1-big-screen/releases/latest/download/FM-1-Mirror-windows.exe) | [FM-1-Mirror-windows-lite.exe](https://github.com/pfkellogg/fm1-big-screen/releases/latest/download/FM-1-Mirror-windows-lite.exe) |
+| Linux | [FM-1-Mirror-linux](https://github.com/pfkellogg/fm1-big-screen/releases/latest/download/FM-1-Mirror-linux) | [FM-1-Mirror-linux-lite](https://github.com/pfkellogg/fm1-big-screen/releases/latest/download/FM-1-Mirror-linux-lite) |
+| Android tablet or phone, Fire Stick, onn TV stick | [FM-1-Mirror-Spyglass-android.apk](https://github.com/pfkellogg/fm1-big-screen-android/releases/latest/download/FM-1-Mirror-Spyglass-android.apk) | [FM-1-Mirror-Spyglass-android-lite.apk](https://github.com/pfkellogg/fm1-big-screen-android/releases/latest/download/FM-1-Mirror-Spyglass-android-lite.apk) |
+
+How to open each one the first time is in [Download](#download-1) below. The Android app's code, its setup steps and its own
+releases are at [pfkellogg/fm1-big-screen-android](https://github.com/pfkellogg/fm1-big-screen-android).
 
 **Watch it:** [FM-1 Mirror's Big Update: Smooth, a Floating Spyglass, and Melodee on a Big Screen](https://youtu.be/Cve21r8oZJs): Smooth, the floating spyglass, the firmware name and Melodee on a Big Screen.
 
@@ -240,7 +248,7 @@ In the files, Basic is the one ending in **-lite**.
 | Mac (Apple silicon and Intel) | [**FM-1-Mirror-mac.zip**](https://github.com/pfkellogg/fm1-big-screen/releases/latest/download/FM-1-Mirror-mac.zip) | [**FM-1-Mirror-mac-lite.zip**](https://github.com/pfkellogg/fm1-big-screen/releases/latest/download/FM-1-Mirror-mac-lite.zip) | Double-click the zip to unzip it, drag **FM-1 Big Screen** (the app, with the FM-1 Big Screen name) to Applications and open it. It isn't from the App Store, so the first time macOS may refuse: open **System Settings → Privacy & Security**, scroll down and click **Open Anyway** next to FM-1 Big Screen. |
 | Windows 10 and 11 | [**FM-1-Mirror-windows.exe**](https://github.com/pfkellogg/fm1-big-screen/releases/latest/download/FM-1-Mirror-windows.exe) | [**FM-1-Mirror-windows-lite.exe**](https://github.com/pfkellogg/fm1-big-screen/releases/latest/download/FM-1-Mirror-windows-lite.exe) | Double-click. If Windows says "protected your PC", click **More info → Run anyway**. |
 | Linux | [**FM-1-Mirror-linux**](https://github.com/pfkellogg/fm1-big-screen/releases/latest/download/FM-1-Mirror-linux) | [**FM-1-Mirror-linux-lite**](https://github.com/pfkellogg/fm1-big-screen/releases/latest/download/FM-1-Mirror-linux-lite) | `chmod +x` the file and run it. |
-| Android (tablet, phone or Fire TV Stick 4K) | [**FM-1 Big Screen + Spyglass**](https://github.com/pfkellogg/fm1-big-screen-android), also in Basic and Max (from 1.5.0 also Android 7.1 and a Fire TV Stick 4K, with a built-in piano; from 1.5.4 it also finds an FM-1 running Erik37) | Its own page, with the download and how to plug it in. |
+| Android (tablet, phone, Fire Stick or onn TV stick) | [**FM-1-Mirror-Spyglass-android.apk**](https://github.com/pfkellogg/fm1-big-screen-android/releases/latest/download/FM-1-Mirror-Spyglass-android.apk) (Basic: [**-lite.apk**](https://github.com/pfkellogg/fm1-big-screen-android/releases/latest/download/FM-1-Mirror-Spyglass-android-lite.apk)); the app's page is [FM-1 Big Screen + Spyglass](https://github.com/pfkellogg/fm1-big-screen-android), also in Basic and Max (from 1.5.0 also Android 7.1 and a Fire TV Stick 4K, with a built-in piano; from 1.5.4 it also finds an FM-1 running Erik37) | Its own page, with the download and how to plug it in. |
 
 **Several FM-1s at once?** ⚠️ **Not thoroughly tested yet.** That's [1.3.33, a pre-release](https://github.com/pfkellogg/fm1-big-screen/releases/tag/v1.3.33) (tried with one real FM-1 plus pretend ones, not yet with two real FM-1s). **If you have just one FM-1, use the downloads above** (the latest release, 1.3.32). Tell us how several FM-1s go.
 

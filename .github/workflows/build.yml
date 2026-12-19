@@ -69,9 +69,12 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # the Android app's latest files too (tablet, phone, Fire Stick, onn TV stick), so every device's download
+          # is on this one page; the Android code and its own releases stay at pfkellogg/fm1-big-screen-android
+          gh release download --repo pfkellogg/fm1-big-screen-android --pattern 'FM-1-Mirror-Spyglass-android*.apk' || true
           ls -l
           gh release create "${{ github.ref_name }}" FM-1-Mirror-* --repo "${{ github.repository }}" \
             --title "FM-1 Big Screen ${{ github.ref_name }}" --notes-file - <<'NOTES'
-          The M-VAVE FM-1's screen, big, on Mac, Windows and Linux (Android: pfkellogg/fm1-mirror-spyglass-android). See the README for setting up the
+          The M-VAVE FM-1's screen, big, on Mac, Windows and Linux, and (the .apk files, from pfkellogg/fm1-big-screen-android) on an Android tablet, a Fire Stick or an onn TV stick. See the README for setting up the
           FM-1 (two steps, and how to go back). Contact: pfkellogg@gmail.com
           NOTES
