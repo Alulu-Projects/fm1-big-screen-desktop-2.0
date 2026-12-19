@@ -17,7 +17,7 @@ It also plays the FM-1 from a keyboard (**Keys**) and shows the notes and chords
 **spyglass** beside the screen, and on a Mac it works over **Bluetooth** as well as USB.
 
 Free, for **Mac, Windows and Linux**, and on **Android** as
-[FM-1 Big Screen + Spyglass](https://github.com/pfkellogg/fm1-mirror-spyglass-android) (the same app for tablets and
+[FM-1 Big Screen + Spyglass](https://github.com/pfkellogg/fm1-big-screen-android) (the same app for tablets and
 phones).
 
 **Watch it:** [FM-1 Mirror's Big Update: Smooth, a Floating Spyglass, and Melodee on a Big Screen](https://youtu.be/Cve21r8oZJs): Smooth, the floating spyglass, the firmware name and Melodee on a Big Screen.
@@ -237,12 +237,12 @@ In the files, Basic is the one ending in **-lite**.
 
 | Computer | Max (with Mellotrons) | Basic | First time you open it |
 |---|---|---|---|
-| Mac (Apple silicon and Intel) | [**FM-1-Mirror-mac.zip**](https://github.com/pfkellogg/fm1-mirror/releases/latest/download/FM-1-Mirror-mac.zip) | [**FM-1-Mirror-mac-lite.zip**](https://github.com/pfkellogg/fm1-mirror/releases/latest/download/FM-1-Mirror-mac-lite.zip) | Double-click the zip to unzip it, drag **FM-1 Big Screen** (the app, with the FM-1 Big Screen name) to Applications and open it. It isn't from the App Store, so the first time macOS may refuse: open **System Settings → Privacy & Security**, scroll down and click **Open Anyway** next to FM-1 Big Screen. |
-| Windows 10 and 11 | [**FM-1-Mirror-windows.exe**](https://github.com/pfkellogg/fm1-mirror/releases/latest/download/FM-1-Mirror-windows.exe) | [**FM-1-Mirror-windows-lite.exe**](https://github.com/pfkellogg/fm1-mirror/releases/latest/download/FM-1-Mirror-windows-lite.exe) | Double-click. If Windows says "protected your PC", click **More info → Run anyway**. |
-| Linux | [**FM-1-Mirror-linux**](https://github.com/pfkellogg/fm1-mirror/releases/latest/download/FM-1-Mirror-linux) | [**FM-1-Mirror-linux-lite**](https://github.com/pfkellogg/fm1-mirror/releases/latest/download/FM-1-Mirror-linux-lite) | `chmod +x` the file and run it. |
-| Android (tablet, phone or Fire TV Stick 4K) | [**FM-1 Big Screen + Spyglass**](https://github.com/pfkellogg/fm1-mirror-spyglass-android), also in Basic and Max (from 1.5.0 also Android 7.1 and a Fire TV Stick 4K, with a built-in piano; from 1.5.4 it also finds an FM-1 running Erik37) | Its own page, with the download and how to plug it in. |
+| Mac (Apple silicon and Intel) | [**FM-1-Mirror-mac.zip**](https://github.com/pfkellogg/fm1-big-screen/releases/latest/download/FM-1-Mirror-mac.zip) | [**FM-1-Mirror-mac-lite.zip**](https://github.com/pfkellogg/fm1-big-screen/releases/latest/download/FM-1-Mirror-mac-lite.zip) | Double-click the zip to unzip it, drag **FM-1 Big Screen** (the app, with the FM-1 Big Screen name) to Applications and open it. It isn't from the App Store, so the first time macOS may refuse: open **System Settings → Privacy & Security**, scroll down and click **Open Anyway** next to FM-1 Big Screen. |
+| Windows 10 and 11 | [**FM-1-Mirror-windows.exe**](https://github.com/pfkellogg/fm1-big-screen/releases/latest/download/FM-1-Mirror-windows.exe) | [**FM-1-Mirror-windows-lite.exe**](https://github.com/pfkellogg/fm1-big-screen/releases/latest/download/FM-1-Mirror-windows-lite.exe) | Double-click. If Windows says "protected your PC", click **More info → Run anyway**. |
+| Linux | [**FM-1-Mirror-linux**](https://github.com/pfkellogg/fm1-big-screen/releases/latest/download/FM-1-Mirror-linux) | [**FM-1-Mirror-linux-lite**](https://github.com/pfkellogg/fm1-big-screen/releases/latest/download/FM-1-Mirror-linux-lite) | `chmod +x` the file and run it. |
+| Android (tablet, phone or Fire TV Stick 4K) | [**FM-1 Big Screen + Spyglass**](https://github.com/pfkellogg/fm1-big-screen-android), also in Basic and Max (from 1.5.0 also Android 7.1 and a Fire TV Stick 4K, with a built-in piano; from 1.5.4 it also finds an FM-1 running Erik37) | Its own page, with the download and how to plug it in. |
 
-**Several FM-1s at once?** ⚠️ **Not thoroughly tested yet.** That's [1.3.33, a pre-release](https://github.com/pfkellogg/fm1-mirror/releases/tag/v1.3.33) (tried with one real FM-1 plus pretend ones, not yet with two real FM-1s). **If you have just one FM-1, use the downloads above** (the latest release, 1.3.32). Tell us how several FM-1s go.
+**Several FM-1s at once?** ⚠️ **Not thoroughly tested yet.** That's [1.3.33, a pre-release](https://github.com/pfkellogg/fm1-big-screen/releases/tag/v1.3.33) (tried with one real FM-1 plus pretend ones, not yet with two real FM-1s). **If you have just one FM-1, use the downloads above** (the latest release, 1.3.32). Tell us how several FM-1s go.
 
 > **Not the green "Code" button.** GitHub's green **Code → Download ZIP** button at the top of this
 > page gives the app's source code (a folder called `fm1-mirror-master`), which doesn't run. Use the
@@ -251,7 +251,7 @@ In the files, Basic is the one ending in **-lite**.
 Plug the FM-1 into the computer with a USB **data** cable (some cables only charge), turn it on, and
 open FM-1 Big Screen.
 
-**On Android:** see [FM-1 Big Screen + Spyglass](https://github.com/pfkellogg/fm1-mirror-spyglass-android).
+**On Android:** see [FM-1 Big Screen + Spyglass](https://github.com/pfkellogg/fm1-big-screen-android).
 
 ## The sounds (25, and Rich)
 
@@ -261,7 +261,7 @@ Mellotron-style tape sounds made from scratch by programs (no recordings: free t
 CC-BY 3.0), and **Rich**
 (GeneralUser GS by S. Christian Collins, from our own copy).
 
-**Or download them in a browser:** each sound's zip, or [everything in one file](https://github.com/pfkellogg/fm1-mirror-spyglass-android/releases/download/sounds-5/fm1-big-screen-sounds.zip)
+**Or download them in a browser:** each sound's zip, or [everything in one file](https://github.com/pfkellogg/fm1-big-screen-android/releases/download/sounds-5/fm1-big-screen-sounds.zip)
 (about 190 MB). From 1.3.31 FM-1 Big Screen finds them in your **Downloads** folder by itself when it starts (and when
 you open Get sounds…) and adds them to the Sound menu: nothing to unzip.
 
@@ -436,7 +436,7 @@ close FM-1 Big Screen on the tablet before connecting the Mac, and the other way
   sound, so a firmware's sequencer or arpeggio shows even when it sends no MIDI (SLOOP with OUT on KEYS, say). From
   1.3.37, with Double on, its label says "+ Double" and the copy's wave shows in gold over the FM-1's blue one.
 
-**On Android**, [FM-1 Big Screen + Spyglass](https://github.com/pfkellogg/fm1-mirror-spyglass-android) does all of this on a tablet or phone,
+**On Android**, [FM-1 Big Screen + Spyglass](https://github.com/pfkellogg/fm1-big-screen-android) does all of this on a tablet or phone,
 Bluetooth included. Watch it: [FM-1 Mirror + Spyglass for Android](https://youtu.be/XDqrabQf5uY).
 
 Also playing it from a USB keyboard? [Synth Spyglass](https://youtu.be/KoUeE4bOoy0) (a separate
@@ -568,7 +568,7 @@ in its frame numbers).
 - `tools/simulate_fm1.py`: a pretend FM-1 for trying the app without one;
   `tools/flash_fm1.py`: the installer as a script.
 - The Android app, FM-1 Big Screen + Spyglass, has its own repository:
-  [pfkellogg/fm1-mirror-spyglass-android](https://github.com/pfkellogg/fm1-mirror-spyglass-android).
+  [pfkellogg/fm1-big-screen-android](https://github.com/pfkellogg/fm1-big-screen-android).
 
 Build it yourself with Rust: `cargo build --release` (on Linux, install `libasound2-dev` first);
 on a Mac, `./make_app.sh` makes the app.
