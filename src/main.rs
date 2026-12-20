@@ -1266,8 +1266,10 @@ impl App {
                         self.leslie_flip();
                     }
                     ui.label(egui::RichText::new(format!("{:.1} {}", horn, tr("turns/s"))).color(Color32::from_gray(200))).on_hover_text(tr("How fast the horn spins now"));
+                    ui.label(egui::RichText::new(tr("Best: hear only this computer")).color(Color32::from_rgb(255, 200, 90)))
+                        .on_hover_text(tr("A real Leslie is all spin. The FM-1's own output plays it plain at the same time and hides the spin: listen through this computer's speakers or headphones, with the FM-1's own output turned off."));
                 });
-                ui.spacing_mut().slider_width = 64.0;
+                ui.spacing_mut().slider_width = 50.0;
                 let mut changed = false;
                 let mut slide = |ui: &mut egui::Ui, a: &std::sync::atomic::AtomicU32, range: std::ops::RangeInclusive<f32>, name: &str, tip: &str| {
                     let mut v = a.load(std::sync::atomic::Ordering::Relaxed) as f32;

@@ -32,7 +32,37 @@ fn drive() -> f32 { DRIVE.load(Ordering::Relaxed).min(100) as f32 / 100.0 }
 fn level() -> f32 { LEVEL.load(Ordering::Relaxed) as f32 / 100.0 }
 fn width() -> f32 { WIDTH.load(Ordering::Relaxed).min(100) as f32 / 100.0 }
 
-/// One spinning part: its angle, its speed (which follows the switch slowly), and the delay line its Doppler reads.
+/// A two-pole filter (RBJ biquad), for the crossover and the cabinet's colour.
+#[derive(Clone, Copy, Default)]
+struct Biquad {
+    b: [f32; 3],
+    a: [f32; 2],
+    z: [f32; 2],
+}
+
+impl Biquad {
+    fn make(rate: f32, kind: u8, hz: f32, q: f32, db: f32) -> Biquad {
+        let w = TAU * hz / rate;
+        let (cw, sw) = (w.cos(), w.sin());
+        let al = sw / (2.0 * q);
+        let g = 10f32.powf(db / 40.0);
+        let (b0, b1, b2, a0, a1, a2) = match kind {
+            0 => ((1.0 - cw) / 2.0, 1.0 - cw, (1.0 - cw) / 2.0, 1.0 + al, -2.0 * cw, 1.0 - al),          // low pass
+            1 => ((1.0 + cw) / 2.0, -(1.0 + cw), (1.0 + cw) / 2.0, 1.0 + al, -2.0 * cw, 1.0 - al),       // high pass
+            _ => (1.0 + al * g, -2.0 * cw, 1.0 - al * g, 1.0 + al / g, -2.0 * cw, 1.0 - al / g),         // peak
+        };
+        Biquad { b: [b0 / a0, b1 / a0, b2 / a0], a: [a1 / a0, a2 / a0], z: [0.0; 2] }
+    }
+    fn run(&mut self, x: f32) -> f32 {
+        let y = self.b[0] * x + self.z[0];
+        self.z[0] = self.b[1] * x - self.a[0] * y + self.z[1];
+        self.z[1] = self.b[2] * x - self.a[1] * y;
+        y
+    }
+}
+
+/// One spinning part: its angle, its speed (which follows the switch slowly), and the delay line the microphones read
+/// it from (each hears it at its own distance: the Doppler).
 struct Rotor {
     angle: f32,
     hz: f32,
@@ -42,7 +72,7 @@ struct Rotor {
 
 impl Rotor {
     fn new(rate: f32, start: f32, hz: f32) -> Rotor {
-        Rotor { angle: start, hz, line: vec![0.0; (rate * 0.006) as usize + 4], at: 0 }
+        Rotor { angle: start, hz, line: vec![0.0; (rate * 0.012) as usize + 4], at: 0 }
     }
 
     /// Speed toward `target` (one-pole: `time` seconds to get most of the way), then one step around.
@@ -52,24 +82,44 @@ impl Rotor {
         self.angle = (self.angle + self.hz / rate) % 1.0;
     }
 
-    /// x in, x as heard from the spinning mouth: read `base + depth * sin` ms back (Doppler).
-    fn doppler(&mut self, rate: f32, x: f32, base_ms: f32, depth_ms: f32) -> f32 {
-        let n = self.line.len();
+    fn write(&mut self, x: f32) {
         self.line[self.at] = x;
-        let ms = base_ms + depth_ms * (self.angle * TAU).sin();
-        let pos = self.at as f32 + n as f32 - ms * rate / 1000.0;
+        self.at = (self.at + 1) % self.line.len();
+    }
+
+    /// The sound `ms` milliseconds ago (between samples: linear).
+    fn read(&self, rate: f32, ms: f32) -> f32 {
+        let n = self.line.len();
+        let pos = self.at as f32 + 2.0 * n as f32 - 1.0 - ms * rate / 1000.0;
         let i = pos.floor() as usize;
         let f = pos - pos.floor();
         let (a, b) = (self.line[i % n], self.line[(i + 1) % n]);
-        self.at = (self.at + 1) % n;
         a + (b - a) * f
+    }
+
+    /// What a microphone at `mic` (a fraction of a turn round the cabinet) hears: the mouth's sound from as far away as
+    /// it is now (base +- depth ms: the pitch rises as it comes, falls as it goes), louder the more it points at the
+    /// microphone (`beam`: how narrow its beam is), plus its sound off the cabinet's back wall (the throb).
+    fn mic(&self, rate: f32, mic: f32, base: f32, depth: f32, beam: f32, floor: f32) -> f32 {
+        let a = (self.angle - mic) * TAU;
+        let c = a.cos();
+        let face = ((1.0 + c) * 0.5).powf(beam);
+        let direct = self.read(rate, base - depth * c) * (floor + (1.0 - floor) * face);
+        let back = self.read(rate, base + 1.6 - depth * 0.7 * (a + 2.4).cos()) * 0.16;
+        direct + back
     }
 }
 
 /// The spinning speaker as it plays (at the FM-1's rate): mono in, left and right out.
 pub struct Cabinet {
     rate: f32,
-    low: f32,
+    /// The crossover (two two-pole filters each way: steep, as the Leslie's), and the colours: the horn's honk (its
+    /// throat rings near 1.5 kHz, nothing much above 6 kHz) and the wooden box's thump (near 110 Hz).
+    lo: [Biquad; 2],
+    hi: [Biquad; 2],
+    honk: Biquad,
+    horn_top: Biquad,
+    box_tone: Biquad,
     horn: Rotor,
     drum: Rotor,
 }
@@ -78,7 +128,17 @@ impl Cabinet {
     pub fn new(rate: f32) -> Cabinet {
         let fast = FAST.load(Ordering::Relaxed);
         let pick = |p: (f32, f32)| if fast { p.1 } else { p.0 };
-        Cabinet { rate, low: 0.0, horn: Rotor::new(rate, 0.0, pick(HORN_HZ)), drum: Rotor::new(rate, 0.37, pick(DRUM_HZ)) }
+        let q = std::f32::consts::FRAC_1_SQRT_2;
+        Cabinet {
+            rate,
+            lo: [Biquad::make(rate, 0, CROSSOVER_HZ, q, 0.0); 2],
+            hi: [Biquad::make(rate, 1, CROSSOVER_HZ, q, 0.0); 2],
+            honk: Biquad::make(rate, 2, 1500.0, 1.4, 6.0),
+            horn_top: Biquad::make(rate, 0, 5500.0, 0.9, 0.0),
+            box_tone: Biquad::make(rate, 2, 110.0, 1.2, 3.0),
+            horn: Rotor::new(rate, 0.0, pick(HORN_HZ)),
+            drum: Rotor::new(rate, 0.37, pick(DRUM_HZ)),
+        }
     }
 
     /// How fast the horn and the drum turn now (turns a second).
@@ -93,25 +153,27 @@ impl Cabinet {
         let d = drive();
         let g = 1.0 + d * 6.0;
         let x = (x * g).tanh() / g;                   // (quiet sounds pass at the same level; loud ones round off)
-        // the crossover: lows to the drum, highs to the horn
-        let k = 1.0 - (-TAU * CROSSOVER_HZ / self.rate).exp();
-        self.low += (x - self.low) * k;
-        let (lo, hi) = (self.low, x - self.low);
+        // the crossover: lows to the drum, highs to the horn (steep: each hears only its own)
+        let lo = self.lo[0].run(x);
+        let lo = self.lo[1].run(lo);
+        let hi = self.hi[0].run(x);
+        let hi = self.hi[1].run(hi);
+        let hi = self.horn_top.run(self.honk.run(hi));
+        let lo = self.box_tone.run(lo);
         self.horn.spin(self.rate, pick(HORN_HZ), HORN_TIME);
         self.drum.spin(self.rate, pick(DRUM_HZ), DRUM_TIME);
-        // the horn: big pitch waver, swells as it points at you; the drum: deeper, gentler
-        let h = self.horn.doppler(self.rate, hi, 2.5, 0.9);
-        let l = self.drum.doppler(self.rate, lo, 2.5, 0.35);
-        let (hs, ls) = ((self.horn.angle * TAU).sin(), (self.drum.angle * TAU).sin());
-        let (hc, lc) = ((self.horn.angle * TAU).cos(), (self.drum.angle * TAU).cos());
-        let h = h * (0.72 + 0.28 * hc);
-        let l = l * (0.85 + 0.15 * lc);
-        // two microphones, left and right of the cabinet: each hears the mouth louder as it swings past
-        let w = width();
-        let (hl, hr) = (1.0 + 0.6 * w * hs, 1.0 - 0.6 * w * hs);
-        let (ll, lr) = (1.0 + 0.35 * w * ls, 1.0 - 0.35 * w * ls);
-        // (the two mics together come out about as loud as the sound went in)
-        ((h * hl + l * ll) * 0.8, (h * hr + l * lr) * 0.8)
+        self.horn.write(hi);
+        self.drum.write(lo);
+        // two microphones either side of the cabinet (Width: how far apart; none = one microphone in front).
+        // The horn: about 0.45 ms nearer and farther (its mouth swings ~15 cm), a narrow beam; the drum's scoop: a
+        // little Doppler and a wide beam (it's mostly the swell and fade you hear from it).
+        let spread = 0.21 * width();
+        let rate = self.rate;
+        let ear = |m: f32, h: &Rotor, dr: &Rotor| h.mic(rate, m, 4.0, 0.45, 1.6, 0.18) * 1.15 + dr.mic(rate, m, 4.0, 0.25, 0.8, 0.45);
+        let l = ear(-spread, &self.horn, &self.drum);
+        let r = ear(spread, &self.horn, &self.drum);
+        // (about as loud as the sound went in)
+        (l * 0.95, r * 0.95)
     }
 }
 
