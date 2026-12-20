@@ -18,6 +18,7 @@ mod debugui;
 mod double;
 mod shimmer;
 mod leslie;
+mod sampler;
 mod fm1base;
 mod glass;
 mod glyphs;
@@ -600,6 +601,9 @@ struct App {
     leslie: Option<leslie::Leslie>,
     /// Leslie on: the bottom bar's room shows its switch and sliders (else the buttons).
     leslie_view: bool,
+    /// Sampler (sampler.rs): 16 pads, steps, its own window.
+    sampler_open: bool,
+    sampler_ui: sampler::SamplerUi,
     /// Sweeten Voice (voicefx.rs): the microphone cleaned and polished, out of this computer's sound, while kept.
     voice: Option<voicefx::Voice>,
     /// The spyglass's other sources: every MIDI input (listen.rs), and notes heard in the FM-1's sound (pitch.rs).
@@ -785,6 +789,8 @@ impl App {
             shimmer_view: false,
             leslie: None,
             leslie_view: false,
+            sampler_open: false,
+            sampler_ui: sampler::SamplerUi::default(),
             voice: None,
             listen: listen::Listen::default(),
             tour: None,
@@ -2967,6 +2973,14 @@ impl App {
                 self.double_view = false;
                 self.shimmer_view = false;
             }
+            if ui.selectable_label(self.sampler_open, tr("Sampler"))
+                .on_hover_text(tr("Sampler: 16 pads of sounds beside the FM-1, in a window of its own. One-shot, Loop, Slice and Keys; 16 steps, 4 patterns; a mixer, echo and room. Record the FM-1, or Auto-sample it note by note and play it up and down your keyboard. It plays on this computer's sound."))
+                .clicked() {
+                self.sampler_open = !self.sampler_open;
+                if !self.sampler_open {
+                    self.sampler_ui.close();
+                }
+            }
             if ui.selectable_label(self.voice.is_some(), tr("Sweeten Voice"))
                 .on_hover_text(tr("Sweeten Voice: your microphone cleaned and polished, out of this computer's sound. Removes hiss and rumble, evens loud and soft, tames sharp S sounds and harsh ringing, adds warmth and air. Use headphones. Key: W"))
                 .clicked() {
@@ -3315,6 +3329,7 @@ fn open(name: &str, shared: Arc<Mutex<Shared>>, played: Arc<Mutex<keys::Played>>
                 };
                 // Notes from the FM-1's own keys (KEY OUT on), for the spyglass, and for the Mellotron when it's on.
                 mellotron::feed(buffer);
+                sampler::feed(buffer); // and the Sampler's pads, while it's open
                 // its own (its spyglass in Side by side); the app's too while it's the FM-1 picked
                 let before = own_in.lock().unwrap().note_ons;
                 own_parser.feed(buffer, &mut own_in.lock().unwrap());
@@ -3899,6 +3914,12 @@ impl eframe::App for App {
         self.spyglass_sources(ctx);
         self.tour_frame(ctx);
         self.macros_frame(ctx);
+        if self.sampler_open {
+            let out = self.link.as_ref().map(|l| l.out.clone());
+            let felucca = self.shared.lock().unwrap().firmware.as_deref().is_some_and(|f| f.starts_with("FELUCCA"));
+            // SLOOP-family: channel 16 plays the selected track (GLO > MIDI > OTHER); others: channel 1
+            self.sampler_open = self.sampler_ui.window(ctx, out, if felucca { 15 } else { 0 });
+        }
         let need = self.need();
         if self.install.as_ref().is_some_and(|p| p.lock().unwrap().done) && need.is_none() {
             self.install = None; // the screen is back
@@ -4213,6 +4234,7 @@ impl App {
         }
         lookout::others(m, fm1.is_some());
         crate::mellotron::feed_keys("Screen", m);
+        crate::sampler::feed(m);
         self.vk_parser.feed(m, &mut self.played.lock().unwrap());
     }
 }

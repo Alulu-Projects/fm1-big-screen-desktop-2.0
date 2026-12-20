@@ -304,6 +304,7 @@ impl Keys {
                     parser.feed(&pass, &mut played.lock().unwrap());
                     if own.is_none() {
                         crate::mellotron::feed_keys(&keyboard, &pass); // and the Mellotron, when it's on
+                        crate::sampler::feed(&pass); // and the Sampler, while it's open
                     }
                     ctx.request_repaint(); // the spyglass
                 },
