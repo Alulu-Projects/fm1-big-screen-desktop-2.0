@@ -1994,10 +1994,12 @@ impl SamplerUi {
                     }
                 }
             });
-            let busy = on || self.rec_timed.is_some();
+            // (Auto-sample records through the same input: the button waits while it runs)
+            let auto = self.auto.is_some();
+            let busy = (on && !auto) || self.rec_timed.is_some();
             let label = if busy { format!("■ {} ({:.1} s)", tr("Stop recording"), secs) } else { format!("{} {}", tr("Record into pad"), self.sel + 1) };
             let b = egui::Button::new(egui::RichText::new(label).size(19.0).strong()).fill(if busy { Color32::from_rgb(190, 40, 40) } else { Color32::from_rgb(120, 40, 40) });
-            if ui.add_sized([300.0, 44.0], b).clicked() {
+            if ui.add_enabled_ui(!auto, |ui| ui.add_sized([300.0, 44.0], b)).inner.clicked() {
                 if busy {
                     let bars = self.rec_timed.map(|t| t.1);
                     self.finish_recording(engine, rec, bars.filter(|_| on));
