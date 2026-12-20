@@ -17,6 +17,7 @@ mod debug;
 mod debugui;
 mod double;
 mod shimmer;
+mod leslie;
 mod fm1base;
 mod glass;
 mod glyphs;
@@ -595,6 +596,10 @@ struct App {
     shimmer: Option<shimmer::Shimmer>,
     /// Shimmer on: the bottom bar's room shows its sliders (else the buttons).
     shimmer_view: bool,
+    /// Leslie (leslie.rs): the FM-1's sound through a spinning speaker, while kept.
+    leslie: Option<leslie::Leslie>,
+    /// Leslie on: the bottom bar's room shows its switch and sliders (else the buttons).
+    leslie_view: bool,
     /// Sweeten Voice (voicefx.rs): the microphone cleaned and polished, out of this computer's sound, while kept.
     voice: Option<voicefx::Voice>,
     /// The spyglass's other sources: every MIDI input (listen.rs), and notes heard in the FM-1's sound (pitch.rs).
@@ -778,6 +783,8 @@ impl App {
             double: None,
             shimmer: None,
             shimmer_view: false,
+            leslie: None,
+            leslie_view: false,
             voice: None,
             listen: listen::Listen::default(),
             tour: None,
@@ -810,6 +817,12 @@ impl App {
                 for (s, x) in [&shimmer::SPACE, &shimmer::SHIMMER, &shimmer::ECHO, &shimmer::LEVEL].iter().zip(v) {
                     s.store(x, std::sync::atomic::Ordering::Relaxed);
                 }
+                let v: Vec<u32> = saved["leslie_sliders"].as_array().map(|a| a.iter().filter_map(|x| x.as_u64().map(|x| x as u32)).collect()).unwrap_or_default();
+                let v = if v.len() == 3 { v } else { leslie::DEFAULTS.to_vec() };
+                for (s, x) in [&leslie::DRIVE, &leslie::LEVEL, &leslie::WIDTH].iter().zip(v) {
+                    s.store(x, std::sync::atomic::Ordering::Relaxed);
+                }
+                leslie::FAST.store(saved["leslie_fast"].as_bool().unwrap_or(false), std::sync::atomic::Ordering::Relaxed);
             },
             sh_was: false,
             panel_held: 0,
@@ -964,7 +977,7 @@ impl App {
     fn store(&self) {
         let Some(path) = settings_path() else { return };
         let _ = std::fs::create_dir_all(path.parent().unwrap());
-        let mut s = json!({ "look": self.look.key(), "screen_bright": self.screen_bright, "match_fm1": self.match_fm1, "keys": self.keys_choice, "all_keys": self.all_keys, "keys_channel": self.keys_channel, "kb_channel": keys::KB_CHANNEL.lock().unwrap().clone(), "minilab_declined": self.minilab_declined, "spyglass": self.glass_on, "mirror": self.mirror_on, "smooth": self.smooth_on, "spyglass_float": self.glass_float, "mellotron": self.mellotron_sound, "fm1_with_mellotron": self.fm1_with_mellotron, "sweeten": self.sweeten, "knobs": self.knobs_on, "lights": self.lights_on && !self.lights_auto, "keyboard_controls": controls::remembered(), "last_played": *keys::LAST_PLAYED.lock().unwrap(), "flavor": lookout::TUNING.load(std::sync::atomic::Ordering::Relaxed), "a4": lookout::A4.load(std::sync::atomic::Ordering::Relaxed), "rich_pick": *rich::PICK.lock().unwrap(), "last_firmware": self.last_firmware, "side_by_side": self.side_by_side, "unit_looks": self.unit_looks.iter().map(|(k, l)| (k.clone(), json!({ "color": l.color, "border": l.border, "name": l.name }))).collect::<serde_json::Map<String, serde_json::Value>>(), "fm1_port": self.port, "locked": self.locked, "language": i18n::choice(), "voice": self.sh_speak, "speak": self.speaker.on, "voice_level": voicefx::LEVEL.load(std::sync::atomic::Ordering::Relaxed), "double_sliders": [double::DELAY.load(std::sync::atomic::Ordering::Relaxed), double::DRIFT.load(std::sync::atomic::Ordering::Relaxed), double::LEVEL.load(std::sync::atomic::Ordering::Relaxed), double::WIDTH.load(std::sync::atomic::Ordering::Relaxed)], "shimmer_sliders": [shimmer::SPACE.load(std::sync::atomic::Ordering::Relaxed), shimmer::SHIMMER.load(std::sync::atomic::Ordering::Relaxed), shimmer::ECHO.load(std::sync::atomic::Ordering::Relaxed), shimmer::LEVEL.load(std::sync::atomic::Ordering::Relaxed)] });
+        let mut s = json!({ "look": self.look.key(), "screen_bright": self.screen_bright, "match_fm1": self.match_fm1, "keys": self.keys_choice, "all_keys": self.all_keys, "keys_channel": self.keys_channel, "kb_channel": keys::KB_CHANNEL.lock().unwrap().clone(), "minilab_declined": self.minilab_declined, "spyglass": self.glass_on, "mirror": self.mirror_on, "smooth": self.smooth_on, "spyglass_float": self.glass_float, "mellotron": self.mellotron_sound, "fm1_with_mellotron": self.fm1_with_mellotron, "sweeten": self.sweeten, "knobs": self.knobs_on, "lights": self.lights_on && !self.lights_auto, "keyboard_controls": controls::remembered(), "last_played": *keys::LAST_PLAYED.lock().unwrap(), "flavor": lookout::TUNING.load(std::sync::atomic::Ordering::Relaxed), "a4": lookout::A4.load(std::sync::atomic::Ordering::Relaxed), "rich_pick": *rich::PICK.lock().unwrap(), "last_firmware": self.last_firmware, "side_by_side": self.side_by_side, "unit_looks": self.unit_looks.iter().map(|(k, l)| (k.clone(), json!({ "color": l.color, "border": l.border, "name": l.name }))).collect::<serde_json::Map<String, serde_json::Value>>(), "fm1_port": self.port, "locked": self.locked, "language": i18n::choice(), "voice": self.sh_speak, "speak": self.speaker.on, "voice_level": voicefx::LEVEL.load(std::sync::atomic::Ordering::Relaxed), "double_sliders": [double::DELAY.load(std::sync::atomic::Ordering::Relaxed), double::DRIFT.load(std::sync::atomic::Ordering::Relaxed), double::LEVEL.load(std::sync::atomic::Ordering::Relaxed), double::WIDTH.load(std::sync::atomic::Ordering::Relaxed)], "shimmer_sliders": [shimmer::SPACE.load(std::sync::atomic::Ordering::Relaxed), shimmer::SHIMMER.load(std::sync::atomic::Ordering::Relaxed), shimmer::ECHO.load(std::sync::atomic::Ordering::Relaxed), shimmer::LEVEL.load(std::sync::atomic::Ordering::Relaxed)], "leslie_sliders": [leslie::DRIVE.load(std::sync::atomic::Ordering::Relaxed), leslie::LEVEL.load(std::sync::atomic::Ordering::Relaxed), leslie::WIDTH.load(std::sync::atomic::Ordering::Relaxed)], "leslie_fast": leslie::FAST.load(std::sync::atomic::Ordering::Relaxed) });
         #[cfg(feature = "debugger")]
         {
             s["debugger_dark"] = json!(debugui::is_dark());
@@ -1231,6 +1244,58 @@ impl App {
         });
     }
 
+    /// The Leslie switch (Slow / Fast, the organ's half-moon) and sliders (Drive, Level, Width), in the bottom bar's own
+    /// room while Leslie is on, as Double's: nothing covers the FM-1's screen, nothing shrinks it.
+    fn leslie_sliders(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal_top(|ui| {
+            ui.vertical(|ui| {
+                if ui.add_sized([140.0, 32.0], egui::Button::new(tr("Leslie off")).wrap_mode(egui::TextWrapMode::Extend)).clicked() {
+                    self.toggle_leslie();
+                }
+                if ui.add_sized([140.0, 32.0], egui::Button::new(tr("Buttons")).wrap_mode(egui::TextWrapMode::Extend)).on_hover_text(tr("The bar's buttons (Sliders there brings these back)")).clicked() {
+                    self.leslie_view = false;
+                }
+            });
+            ui.vertical(|ui| {
+                let fast = leslie::FAST.load(std::sync::atomic::Ordering::Relaxed);
+                let label = if fast { tr("Fast") } else { tr("Slow") };
+                let horn = leslie::HORN_NOW.load(std::sync::atomic::Ordering::Relaxed) as f32 / 1000.0;
+                ui.horizontal(|ui| {
+                    let b = egui::Button::new(egui::RichText::new(label).size(18.0).strong()).fill(if fast { Color32::from_rgb(200, 90, 30) } else { Color32::from_rgb(40, 90, 150) });
+                    if ui.add_sized([110.0, 34.0], b).on_hover_text(tr("Slow (chorale) or Fast (tremolo): the organ's switch. Flip it and hear the speaker speed up or slow down, the heavy drum a few seconds behind the horn. Key: O")).clicked() {
+                        self.leslie_flip();
+                    }
+                    ui.label(egui::RichText::new(format!("{:.1} {}", horn, tr("turns/s"))).color(Color32::from_gray(200))).on_hover_text(tr("How fast the horn spins now"));
+                });
+                ui.spacing_mut().slider_width = 90.0;
+                let mut changed = false;
+                let mut slide = |ui: &mut egui::Ui, a: &std::sync::atomic::AtomicU32, range: std::ops::RangeInclusive<f32>, name: &str, tip: &str| {
+                    let mut v = a.load(std::sync::atomic::Ordering::Relaxed) as f32;
+                    let r = ui.add(egui::Slider::new(&mut v, range).text(name).suffix("%").max_decimals(0)).on_hover_text(tip);
+                    if r.changed() {
+                        a.store(v.round() as u32, std::sync::atomic::Ordering::Relaxed);
+                    }
+                    changed |= r.drag_stopped() || (r.changed() && !r.dragged());
+                };
+                ui.horizontal(|ui| {
+                    slide(ui, &leslie::DRIVE, 0.0..=100.0, tr("Drive"), tr("How hard the Leslie's tube amp is pushed: warm grit"));
+                    slide(ui, &leslie::LEVEL, 0.0..=150.0, tr("Level"), tr("How loud the spinning speaker is, beside the FM-1 itself"));
+                    slide(ui, &leslie::WIDTH, 0.0..=100.0, tr("Width"), tr("How far it sweeps left and right"));
+                });
+                if ui.button(tr("Reset")).on_hover_text(tr("The Leslie sliders back to where they start")).clicked() {
+                    for (s, x) in [&leslie::DRIVE, &leslie::LEVEL, &leslie::WIDTH].iter().zip(leslie::DEFAULTS) {
+                        s.store(x, std::sync::atomic::Ordering::Relaxed);
+                    }
+                    changed = true;
+                }
+                if changed {
+                    self.store();
+                }
+                ui.ctx().request_repaint_after(Duration::from_millis(100));
+            });
+        });
+    }
+
     /// The spyglass follows every source: all MIDI inputs, and (while no MIDI notes come) the notes heard in the FM-1's
     /// sound, so a firmware's own sequencer shows too, whatever it sends.
     fn spyglass_sources(&mut self, ctx: &egui::Context) {
@@ -1415,6 +1480,32 @@ impl App {
                 Err(why) => self.sh_say(tr(why).into(), why),
             }
         }
+    }
+
+    /// Leslie (leslie.rs) on or off: the button.
+    fn toggle_leslie(&mut self) {
+        if self.leslie.take().is_some() {
+            self.sh_say(tr("Leslie off").into(), "Leslie off");
+        } else {
+            match leslie::Leslie::start() {
+                Ok(l) => {
+                    self.leslie = Some(l);
+                    self.leslie_view = true;
+                    self.double_view = false;
+                    self.shimmer_view = false;
+                    self.sh_say(tr("Leslie on: the FM-1 through a spinning speaker").into(), "Leslie on");
+                }
+                Err(why) => self.sh_say(tr(why).into(), why),
+            }
+        }
+    }
+
+    /// The Leslie's Slow / Fast switch (the button, or the L key while Leslie is on).
+    fn leslie_flip(&mut self) {
+        let fast = !leslie::FAST.load(std::sync::atomic::Ordering::Relaxed);
+        leslie::FAST.store(fast, std::sync::atomic::Ordering::Relaxed);
+        if fast { self.sh_say(tr("Leslie fast").into(), "Leslie fast") } else { self.sh_say(tr("Leslie slow").into(), "Leslie slow") }
+        self.store();
     }
 
     /// Macros (macros.rs): the panel (its jobs for the firmware on the FM-1), and the one running, sent on time.
@@ -2853,6 +2944,7 @@ impl App {
             if self.double.is_some() && ui.button(tr("Sliders")).on_hover_text(tr("Double's sliders: Delay, Drift, Level, Width")).clicked() {
                 self.double_view = true;
                 self.shimmer_view = false;
+                self.leslie_view = false;
             }
             if ui.selectable_label(self.shimmer.is_some(), tr("Shimmer"))
                 .on_hover_text(tr("Shimmer: the FM-1's sound in a big, glowing space. A reverb whose tail climbs an octave, and echoes that bounce left and right: the cinematic Blade Runner sound, with any firmware, nothing to buy. It plays on this computer's sound, with the FM-1 itself."))
@@ -2862,6 +2954,16 @@ impl App {
             if self.shimmer.is_some() && ui.button(tr("Sliders")).on_hover_text(tr("Shimmer's sliders: Space, Shimmer, Echo, Level")).clicked() {
                 self.shimmer_view = true;
                 self.double_view = false;
+            }
+            if ui.selectable_label(self.leslie.is_some(), tr("Leslie"))
+                .on_hover_text(tr("Leslie: the FM-1's sound through a spinning speaker, the famous 1960s organ sound. Highs in a spinning horn, lows in a spinning drum: the sound wavers, swells and sweeps left and right. Slow or Fast, and the drum catches up a few seconds late when you switch. Any firmware: it plays on this computer's sound, with the FM-1 itself."))
+                .clicked() {
+                self.toggle_leslie();
+            }
+            if self.leslie.is_some() && ui.button(tr("Slow/Fast")).on_hover_text(tr("Leslie's switch and sliders: Slow/Fast, Drive, Level, Width")).clicked() {
+                self.leslie_view = true;
+                self.double_view = false;
+                self.shimmer_view = false;
             }
             if ui.selectable_label(self.voice.is_some(), tr("Sweeten Voice"))
                 .on_hover_text(tr("Sweeten Voice: your microphone cleaned and polished, out of this computer's sound. Removes hiss and rumble, evens loud and soft, tames sharp S sounds and harsh ringing, adds warmth and air. Use headphones. Key: W"))
@@ -3464,7 +3566,7 @@ impl App {
 
     /// The spyglass's top line: the Mellotron's or a tuning's when on, else the FM-1's sound; "+ Double" when on.
     fn glass_sound(&self, shared: &Mutex<Shared>) -> Option<String> {
-        lookout::header(mellotron::label().or_else(lookout::label).or_else(|| shared.lock().unwrap().sound.clone().map(|s| format!("FM-1 \u{00B7} {s}"))).map(|s| if double::is_on() { format!("{s} + Double") } else { s }).map(|s| if shimmer::is_on() { format!("{s} + Shimmer") } else { s }))
+        lookout::header(mellotron::label().or_else(lookout::label).or_else(|| shared.lock().unwrap().sound.clone().map(|s| format!("FM-1 \u{00B7} {s}"))).map(|s| if double::is_on() { format!("{s} + Double") } else { s }).map(|s| if shimmer::is_on() { format!("{s} + Shimmer") } else { s }).map(|s| if leslie::is_on() { format!("{s} + Leslie") } else { s }))
     }
 
     /// The spyglass over the screen area: the first time in the room beside the FM-1's (square,
@@ -3573,7 +3675,7 @@ fn float_ui(ctx: &egui::Context, float: &Mutex<Float>, played: &Mutex<keys::Play
         f.at = at;
         f.dirty = true;
     }
-    let sound = lookout::header(mellotron::label().or_else(lookout::label).or_else(|| shared.lock().unwrap().sound.clone().map(|s| format!("FM-1 \u{00B7} {s}"))).map(|s| if double::is_on() { format!("{s} + Double") } else { s }).map(|s| if shimmer::is_on() { format!("{s} + Shimmer") } else { s }));
+    let sound = lookout::header(mellotron::label().or_else(lookout::label).or_else(|| shared.lock().unwrap().sound.clone().map(|s| format!("FM-1 \u{00B7} {s}"))).map(|s| if double::is_on() { format!("{s} + Double") } else { s }).map(|s| if shimmer::is_on() { format!("{s} + Shimmer") } else { s }).map(|s| if leslie::is_on() { format!("{s} + Leslie") } else { s }));
     egui::CentralPanel::default().frame(egui::Frame::NONE).show(ctx, |ui| {
         let area = ui.max_rect();
         let (c, d) = (area.center(), f.size);
@@ -3742,6 +3844,9 @@ impl eframe::App for App {
         if ctx.input(|i| i.key_pressed(egui::Key::K)) {
             self.macros_open = !self.macros_open;
         }
+        if ctx.input(|i| i.key_pressed(egui::Key::O)) {   // O (organ): Leslie on, then its Slow / Fast switch
+            if self.leslie.is_some() { self.leslie_flip() } else { self.toggle_leslie() }
+        }
         let (speak_key, again_key) = ctx.input(|i| (i.key_pressed(egui::Key::V), i.key_pressed(egui::Key::R)));
         // Speak the screen on from the start: it was on when the app closed, or FM1_SPEAK=1
         let speak_at_start = std::mem::take(&mut self.speak_saved) || {
@@ -3827,6 +3932,10 @@ impl eframe::App for App {
             egui::TopBottomPanel::bottom("buttons").exact_height(self.bar_h).show_separator_line(false)
                 .frame(egui::Frame::new().fill(Color32::from_gray(28)).inner_margin(egui::Margin::same(10)))
                 .show(ctx, |ui| self.shimmer_sliders(ui));
+        } else if self.leslie.is_some() && self.leslie_view && self.bar_h > 0.0 && !showing_help {
+            egui::TopBottomPanel::bottom("buttons").exact_height(self.bar_h).show_separator_line(false)
+                .frame(egui::Frame::new().fill(Color32::from_gray(28)).inner_margin(egui::Margin::same(10)))
+                .show(ctx, |ui| self.leslie_sliders(ui));
         } else {
             // the bar: always on (it used to hide after a few seconds; then the screen's level slider and a Buttons button
             // sat in its dark room)
@@ -4097,11 +4206,34 @@ impl App {
     fn screen_note(&mut self, m: &[u8]) {
         let fm1 = self.link.as_ref().map(|l| l.out.clone());
         if let Some(o) = &fm1 {
-            let _ = o.lock().unwrap().send(m);
+            let felucca = self.shared.lock().unwrap().firmware.as_deref().is_some_and(|f| f.starts_with("FELUCCA"));
+            let _ = o.lock().unwrap().send(&screen_key_msg(m, felucca));
         }
         lookout::others(m, fm1.is_some());
         crate::mellotron::feed_keys("Screen", m);
         self.vk_parser.feed(m, &mut self.played.lock().unwrap());
+    }
+}
+
+/// The on-screen keyboard's note for the FM-1. A Felucca-family firmware (SLOOP, Felucca, Skiff…) gives channel 1 to
+/// track 1 and plays any channel no track owns on the SELECTED track (GLO > MIDI > OTHER), as the FM-1's own keys and
+/// an outside keyboard do: there the screen keys go out on channel 16, so they follow the track picked on the FM-1.
+/// Every other firmware listens on channel 1.
+fn screen_key_msg(m: &[u8], felucca: bool) -> Vec<u8> {
+    let mut v = m.to_vec();
+    if felucca && !v.is_empty() && v[0] >= 0x80 && v[0] < 0xF0 {
+        v[0] = (v[0] & 0xF0) | 15;
+    }
+    v
+}
+
+#[cfg(test)]
+mod screen_key_tests {
+    #[test]
+    fn felucca_keys_follow_the_selected_track() {
+        assert_eq!(super::screen_key_msg(&[0x90, 60, 96], true), vec![0x9F, 60, 96]);
+        assert_eq!(super::screen_key_msg(&[0x80, 60, 0], true), vec![0x8F, 60, 0]);
+        assert_eq!(super::screen_key_msg(&[0x90, 60, 96], false), vec![0x90, 60, 96]);
     }
 }
 
