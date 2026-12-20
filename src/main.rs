@@ -1267,7 +1267,7 @@ impl App {
                     }
                     ui.label(egui::RichText::new(format!("{:.1} {}", horn, tr("turns/s"))).color(Color32::from_gray(200))).on_hover_text(tr("How fast the horn spins now"));
                 });
-                ui.spacing_mut().slider_width = 90.0;
+                ui.spacing_mut().slider_width = 64.0;
                 let mut changed = false;
                 let mut slide = |ui: &mut egui::Ui, a: &std::sync::atomic::AtomicU32, range: std::ops::RangeInclusive<f32>, name: &str, tip: &str| {
                     let mut v = a.load(std::sync::atomic::Ordering::Relaxed) as f32;
