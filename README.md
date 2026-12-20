@@ -50,6 +50,14 @@ On the other end, my app catches the screen and makes it readable: as big as you
 high-contrast colours if you want, with the spyglass for notes and chords beside it. FM-1 Big Screen runs on Mac, Windows,
 Linux and Android, and iPhone and iPad are coming.
 
+### New in 1.3.69: a Sampler, a truer Leslie, keys that follow the track
+
+**Sampler** (the **Sampler** button in the bar): 16 pads in a window of their own beside the FM-1's screen, which stays big. A built-in kit (drums, bass, stab, pad, a loop and a sliced loop), made inside the app, nothing to download. Every pad plays four ways: **One-shot**, **Loop** (always in time with the tempo, starting on the bar), **Slice** and **Keys** (up and down the keyboard). 16 steps for every pad, 4 patterns that change at the end of the bar, swing, accents and step recording; a mixer (level, pan, mute, solo, echo and room sends) with a ping-pong echo and a room in time with the beat. **Record the FM-1** straight into a pad (free, or 1, 2 or 4 bars), or **Auto-sample**: the app plays the FM-1 note by note and records each one, so a pad plays the FM-1's sound up and down your keyboard. Drop in your own WAV files. Keys 1234 QWER ASDF ZXCV play the pads, Space plays and stops; the FM-1's keys and your keyboard play the selected pad (or C2 to D#3 the 16 pads). The kit is kept between runs. Tried on a Mac with a real FM-1 (SLOOP); the Windows and Linux builds carry it too. Video: https://youtu.be/qZkq1Sz6Jxg
+
+**Leslie, a truer cabinet:** a steep crossover, the horn's honk and top roll-off, the wooden box's thump, and two microphones each hearing the horn and the drum at their own distance plus the back wall. Tip: hear only this computer (the FM-1's own output hides the spin).
+
+**On-screen keys follow the selected track** on SLOOP-family firmware, as your real keyboard already did.
+
 ### New in 1.3.68 (a pre-release): several FM-1s, colour-coded
 
 With two or more FM-1s plugged in, each has **its own colour**: its tab, the label over its screen and its border in Side by side all match, so you can tell your synths apart at a glance. Right-click a tab or a screen to choose its **colour** (eight easy-to-tell-apart ones, or any), its **border** (none, thin, medium, thick) and a **name** ("Drums", "Bass"…). The app remembers them for each FM-1. The one you're working with has a yellow ring and ▶ on its tab. ⚠️ Tried with one real FM-1 plus pretend ones; with just one FM-1 nothing changes.
