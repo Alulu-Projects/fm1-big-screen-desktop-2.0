@@ -348,4 +348,9 @@ pub const T: &[(&str, &str)] = &[
     ("Shimmer on: the FM-1 in a big, glowing space", "Shimmer activado: el FM-1 en un espacio grande y brillante"),
     ("Shimmer's sliders: Space, Shimmer, Echo, Level", "Controles de Shimmer: Espacio, Shimmer, Eco, Nivel"),
     ("Shimmer: the FM-1's sound in a big, glowing space. A reverb whose tail climbs an octave, and echoes that bounce left and right: the cinematic Blade Runner sound, with any firmware, nothing to buy. It plays on this computer's sound, with the FM-1 itself.", "Shimmer: el sonido del FM-1 en un espacio grande y brillante. Una reverberación cuya cola sube una octava y ecos que rebotan de izquierda a derecha: el sonido cinematográfico de Blade Runner, con cualquier firmware, sin comprar nada. Suena por el audio de esta computadora, junto con el FM-1."),
+    ("BBD Resonator (inspired by the Morphor ECHON 6)", "Resonador BBD (inspirado en el Morphor ECHON 6)"),
+    ("Six voices, each an exciter ringing a bucket-brigade delay line: plucked strings, airy flutes, bowed and struck sounds. Built in, nothing to download.", "Seis voces, cada una un excitador que hace sonar una línea de retardo BBD: cuerdas pulsadas, flautas aireadas, sonidos frotados y percutidos. Incluido, nada que descargar."),
+    ("Dog Whistle", "Silbato para perros"),
+    ("Dog Whistle: on", "Silbato para perros: activo"),
+    ("Dog Whistle: a high whistle (21 to 22.5 kHz) dogs hear and most grown-ups don't, out of this computer's sound. Click to start, again to stop; it stops by itself after 30 s. Not every speaker plays that high, and not every dog barks.", "Silbato para perros: un silbido agudo (21 a 22,5 kHz) que los perros oyen y la mayoría de los adultos no, por el sonido de esta computadora. Haz clic para empezar y otra vez para parar; se detiene solo a los 30 s. No todos los altavoces suenan tan agudo, ni todos los perros ladran."),
 ];

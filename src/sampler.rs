@@ -1229,6 +1229,96 @@ fn auto_sample(job: Arc<AutoJob>, rec: Arc<Mutex<Rec>>, out: MidiOut, ch: u8, no
     job.done.store(true, Ordering::Relaxed);
 }
 
+// ---------------------------------------------------------------- Unleash: a hi-res match of the FM-1's sound
+
+pub struct UnleashJob {
+    pub auto: Arc<AutoJob>,
+    pub phase: Mutex<String>,
+    pub done: AtomicBool,
+    /// (program, distance); None: no close match (the FM-1's own sound, cleaned).
+    pub matched: Mutex<Option<(u8, f32)>>,
+    pub before: Mutex<Vec<(u8, Arc<Sample>)>>,
+    pub after: Mutex<Vec<(u8, Arc<Sample>)>>,
+    pub folder: Mutex<Option<PathBuf>>,
+}
+
+#[allow(clippy::too_many_arguments)]
+fn unleash_run(job: Arc<UnleashJob>, rec: Arc<Mutex<Rec>>, out: MidiOut, ch: u8, notes: Vec<u8>, vel: u8, hold: f32, tail: f32) {
+    use crate::unleash as u;
+    let fm1_sound = crate::rich::FM1_SOUND.lock().unwrap().clone();   // the FM-1 sound it's made from (the library's key)
+    auto_sample(job.auto.clone(), rec, out, ch, notes, vel, hold, tail);
+    let zones = std::mem::take(&mut *job.auto.zones.lock().unwrap());
+    let cancelled = || job.auto.cancel.load(Ordering::Relaxed);
+    if zones.is_empty() || cancelled() {
+        job.done.store(true, Ordering::Relaxed);
+        return;
+    }
+    // the closest hi-res sound, by the middle note
+    *job.phase.lock().unwrap() = crate::i18n::tr("Finding the closest hi-res sound").to_string();
+    let (mn, ms) = &zones[zones.len() / 2];
+    let mono: Vec<f32> = ms.l.iter().zip(&ms.r).map(|(a, b)| 0.5 * (a + b)).collect();
+    let ranked = u::rank(&mono, *mn, vel, hold, tail, ms.rate as u32, &cancelled);
+    let best = ranked.first().copied().filter(|b| b.0 < u::NO_MATCH);
+    *job.matched.lock().unwrap() = best.map(|b| (b.1, b.0));
+    let mut after = Vec::new();
+    for (k, (n, smp)) in zones.iter().enumerate() {
+        if cancelled() {
+            break;
+        }
+        *job.phase.lock().unwrap() = format!("{} {} ({} {} {})", crate::i18n::tr("Unleashing"), note_name(*n), k + 1, crate::i18n::tr("of"), zones.len());
+        let m: Vec<f32> = smp.l.iter().zip(&smp.r).map(|(a, b)| 0.5 * (a + b)).collect();
+        let fc = u::cutoff(&m, smp.rate);
+        let (l, r) = match best.and_then(|b| u::render(b.1, *n, vel, hold, tail, smp.rate as u32)) {
+            Some((ml, mr)) => u::tuned(&smp.l, &smp.r, &ml, &mr, smp.rate, fc),
+            // no close match: only the junk well above the real sound goes (never a darker FM-1)
+            None => (u::clean(&smp.l, smp.rate, fc.max(10000.0)), u::clean(&smp.r, smp.rate, fc.max(10000.0))),
+        };
+        after.push((*n, Arc::new(Sample { l, r, rate: smp.rate })));
+    }
+    // kept in the Sampler's folder, before and after side by side
+    let name = best.map(|b| u::GM[b.1 as usize]).unwrap_or("FM-1 cleaned");
+    if let Some(d) = dir() {
+        let base = d.join("Unleashed");
+        let mut k = 1;
+        let mut folder = base.join(format!("{name} {k}"));
+        while folder.exists() {
+            k += 1;
+            folder = base.join(format!("{name} {k}"));
+        }
+        if std::fs::create_dir_all(&folder).is_ok() {
+            for ((n, b), (_, a)) in zones.iter().zip(&after) {
+                let _ = write_wav(&folder.join(format!("{} before.wav", note_name(*n).replace('#', "s"))), b);
+                let _ = write_wav(&folder.join(format!("{} after.wav", note_name(*n).replace('#', "s"))), a);
+            }
+            let fname = |n: u8, w: &str| format!("{} {w}.wav", note_name(n).replace('#', "s"));
+            let info = json!({ "fm1_sound": fm1_sound, "matched": name, "distance": best.map(|b| b.0), "notes": zones.iter().map(|z| z.0).collect::<Vec<_>>(),
+                "before": zones.iter().map(|z| json!([z.0, fname(z.0, "before")])).collect::<Vec<_>>(), "after": zones.iter().map(|z| json!([z.0, fname(z.0, "after")])).collect::<Vec<_>>(),
+                "hold": hold, "tail": tail, "velocity": vel });
+            let _ = std::fs::write(folder.join("unleash.json"), serde_json::to_string_pretty(&info).unwrap_or_default());
+            *job.folder.lock().unwrap() = Some(folder);
+        }
+    }
+    *job.before.lock().unwrap() = zones;
+    *job.after.lock().unwrap() = after;
+    job.done.store(true, Ordering::Relaxed);
+}
+
+/// Before and after, side by side.
+pub struct Compare {
+    before: usize,
+    after: usize,
+    name: String,
+    note: u8,
+    wave: [Vec<f32>; 2],
+    bands: [Vec<f32>; 2],
+    folder: Option<PathBuf>,
+}
+
+fn peaks(s: &Sample, n: usize) -> Vec<f32> {
+    let len = s.len().max(1);
+    (0..n).map(|i| s.l[i * len / n..((i + 1) * len / n).max(i * len / n + 1).min(len)].iter().fold(0.0f32, |m, x| m.max(x.abs()))).collect()
+}
+
 pub fn note_name(n: u8) -> String {
     const N: [&str; 12] = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
     format!("{}{}", N[n as usize % 12], n as i32 / 12 - 1)
@@ -1264,6 +1354,12 @@ pub struct SamplerUi {
     auto_vel: u8,
     auto: Option<Arc<AutoJob>>,
     auto_pad: usize,
+    unleash: Option<Arc<UnleashJob>>,
+    compare: Option<Compare>,
+    /// The compare's playing note: (stop at, pad, note, then this pad).
+    cmp_play: Option<(Instant, usize, u8, Option<usize>)>,
+    /// Asked for from the Sound menu's "no hi-res sample" message: starts as soon as it can.
+    want_unleash: bool,
     msg: Option<(String, Instant)>,
     drag: Option<u8>,
     files: Vec<PathBuf>,
@@ -1289,6 +1385,10 @@ impl Default for SamplerUi {
             auto_vel: 100,
             auto: None,
             auto_pad: 15,
+            unleash: None,
+            compare: None,
+            cmp_play: None,
+            want_unleash: false,
             msg: None,
             drag: None,
             files: Vec::new(),
@@ -1308,6 +1408,19 @@ fn tr(s: &'static str) -> &'static str {
 }
 
 impl SamplerUi {
+    /// Unleash now (from the "no hi-res sample" message): into the last two pads, so the person's own stay.
+    pub fn request_unleash(&mut self) {
+        self.want_unleash = true;
+        self.sel = PADS - 2;
+        self.tab = Tab::Record;
+    }
+
+    /// How long Unleash takes with the notes set now, in whole minutes (at least 1).
+    pub fn unleash_minutes(&self) -> u32 {
+        let n = (self.auto_lo..=self.auto_hi).step_by(self.auto_every.max(1) as usize).count() as f32;
+        ((n * (self.auto_hold + self.auto_tail + 0.15) + 5.0) / 60.0).ceil().max(1.0) as u32
+    }
+
     pub fn close(&mut self) {
         if let Some(j) = &self.auto {
             j.cancel.store(true, Ordering::Relaxed);
@@ -1968,6 +2081,156 @@ impl SamplerUi {
     }
 
     #[allow(clippy::too_many_arguments)]
+    /// Unleash: the FM-1's sound, note by note, matched to the closest hi-res sound and tuned to the FM-1's tone;
+    /// before and after into two pads side by side.
+    fn unleash_panel(&mut self, ui: &mut egui::Ui, engine: &Arc<Mutex<Engine>>, rec: &Arc<Mutex<Rec>>, fm1_out: Option<MidiOut>, ch: u8, hears: bool) {
+        ui.label(egui::RichText::new(tr("Unleash the FM-1's sound")).size(20.0).strong().color(Color32::from_rgb(60, 220, 100)));
+        ui.label(egui::RichText::new(tr("Samples the FM-1's selected track (the notes above), finds the closest hi-res sound and tunes it to the FM-1's own tone: no digital junk on top, a natural longer decay. Before and after go into two pads side by side, and into the sounds folder.")).color(Color32::from_gray(190)));
+        // finished: before and after into the pads
+        if let Some(job) = self.unleash.clone() {
+            if job.done.load(Ordering::Relaxed) {
+                self.unleash = None;
+                let before = std::mem::take(&mut *job.before.lock().unwrap());
+                let after = std::mem::take(&mut *job.after.lock().unwrap());
+                if before.is_empty() || after.len() != before.len() {
+                    let m = job.auto.msg.lock().unwrap().clone();
+                    self.say(if m.is_empty() { tr("Unleash stopped").to_string() } else { m });
+                } else {
+                    let matched = *job.matched.lock().unwrap();
+                    let name = matched.map(|m| crate::unleash::GM[m.0 as usize].to_string()).unwrap_or_else(|| tr("no close match: the FM-1, cleaned").to_string());
+                    let (b, a) = (self.sel, (self.sel + 1) % PADS);
+                    let mid = before.len() / 2;
+                    let note = before[mid].0;
+                    {
+                        let mut e = engine.lock().unwrap();
+                        for (p, zones, title) in [(b, &before, "FM-1 BEFORE".to_string()), (a, &after, format!("UNLEASHED {}", name.to_uppercase()))] {
+                            let pad = &mut e.pads[p];
+                            pad.sample = Some(zones[mid].1.clone());
+                            pad.root = zones[mid].0;
+                            pad.zones = zones.clone();
+                            pad.mode = Mode::Keys;
+                            pad.name = title.chars().take(24).collect();
+                            pad.start = 0.0;
+                            pad.end = 1.0;
+                            pad.release = 0.4;
+                        }
+                    }
+                    let _ = save_kit(&engine.lock().unwrap());
+                    self.compare = Some(Compare {
+                        before: b,
+                        after: a,
+                        name: name.clone(),
+                        note,
+                        wave: [peaks(&before[mid].1, 240), peaks(&after[mid].1, 240)],
+                        bands: [crate::unleash::bands(&before[mid].1.l, before[mid].1.rate), crate::unleash::bands(&after[mid].1.l, after[mid].1.rate)],
+                        folder: job.folder.lock().unwrap().clone(),
+                    });
+                    self.say(format!("{} {}: {} {} {}, {} {}", tr("Unleashed"), name, tr("pad"), b + 1, tr("before"), a + 1, tr("after")));
+                    self.refresh_files();
+                }
+            }
+        }
+        if let Some(job) = self.unleash.clone() {
+            let at = job.auto.at.load(Ordering::Relaxed);
+            let sampling = at < job.auto.of;
+            let text = if sampling { job.auto.msg.lock().unwrap().clone() } else { job.phase.lock().unwrap().clone() };
+            ui.add(egui::ProgressBar::new(if sampling { at as f32 / job.auto.of.max(1) as f32 } else { 1.0 }).text(text).desired_width(420.0).animate(!sampling));
+            if ui.button(tr("Stop")).clicked() {
+                job.auto.cancel.store(true, Ordering::Relaxed);
+            }
+            ui.ctx().request_repaint_after(Duration::from_millis(100));
+        } else {
+            let notes: Vec<u8> = (self.auto_lo..=self.auto_hi).step_by(self.auto_every.max(1) as usize).collect();
+            let secs = notes.len() as f32 * (self.auto_hold + self.auto_tail + 0.15) + 2.0;
+            let ok = hears && fm1_out.is_some() && crate::rich::downloaded() && self.auto.is_none();
+            let label = format!("⚡ {} ({} {} {}, {} {}, ~{:.0} s)", tr("Unleash"), tr("pads"), self.sel + 1, (self.sel + 1) % PADS + 1, notes.len(), tr("notes"), secs);
+            let b = egui::Button::new(egui::RichText::new(label).size(19.0).strong().color(Color32::BLACK)).fill(Color32::from_rgb(60, 220, 100)).min_size(egui::vec2(340.0, 46.0));
+            let go = ui.add_enabled(ok, b).on_hover_text(tr("Before goes into the selected pad, after into the next one")).clicked() || (ok && self.want_unleash);
+            if go {
+                self.want_unleash = false;
+                if let Some(out) = fm1_out.clone() {
+                    let auto = Arc::new(AutoJob { cancel: AtomicBool::new(false), done: AtomicBool::new(false), at: AtomicU32::new(0), of: notes.len() as u32, msg: Mutex::new(String::new()), zones: Mutex::new(Vec::new()) });
+                    let job = Arc::new(UnleashJob { auto, phase: Mutex::new(String::new()), done: AtomicBool::new(false), matched: Mutex::new(None), before: Mutex::new(Vec::new()), after: Mutex::new(Vec::new()), folder: Mutex::new(None) });
+                    self.unleash = Some(job.clone());
+                    let (r, v, h, t) = (rec.clone(), self.auto_vel, self.auto_hold, self.auto_tail);
+                    std::thread::spawn(move || unleash_run(job, r, out, ch, notes, v, h, t));
+                }
+            }
+            if !crate::rich::downloaded() {
+                ui.label(egui::RichText::new(tr("Needs the Rich sounds (GeneralUser GS): Sound menu, Rich, Download.")).color(Color32::from_gray(160)));
+            } else if !(hears && fm1_out.is_some()) {
+                ui.label(egui::RichText::new(tr("Needs the FM-1 plugged in over USB (its MIDI and its sound).")).color(Color32::from_gray(160)));
+            }
+        }
+        // the compare's notes: stop, then the next
+        if let Some((until, p, note, next)) = self.cmp_play {
+            if Instant::now() >= until {
+                engine.lock().unwrap().unpress(p, Some(note));
+                self.cmp_play = None;
+                if let Some(q) = next {
+                    engine.lock().unwrap().press(q, Some(note), None, 0.9);
+                    self.cmp_play = Some((Instant::now() + Duration::from_millis(2200), q, note, None));
+                }
+            }
+            ui.ctx().request_repaint_after(Duration::from_millis(50));
+        }
+        let Some(c) = &self.compare else { return };
+        let (cb, ca, note) = (c.before, c.after, c.note);
+        let mut play: Option<(usize, Option<usize>)> = None;
+        ui.add_space(6.0);
+        ui.label(egui::RichText::new(format!("{} {} · {}", tr("Before and after, at"), note_name(note), c.name)).size(18.0).strong());
+        ui.columns(2, |cols| {
+            for (k, col) in cols.iter_mut().enumerate() {
+                let (title, color, pad) = if k == 0 { (tr("Before: FM-1"), Color32::from_rgb(233, 196, 106), cb) } else { (tr("After: Unleashed"), Color32::from_rgb(60, 220, 100), ca) };
+                egui::Frame::new().fill(Color32::from_rgb(18, 32, 46)).stroke(Stroke::new(3.0_f32, color)).corner_radius(12.0).inner_margin(10.0).show(col, |ui| {
+                    ui.label(egui::RichText::new(title).size(20.0).strong().color(color));
+                    let w = ui.available_width();
+                    let (r, _) = ui.allocate_exact_size(egui::vec2(w, 60.0), Sense::hover());
+                    let pt = ui.painter_at(r);
+                    let wave = &c.wave[k];
+                    let pk = wave.iter().cloned().fold(1e-6, f32::max);
+                    for (i, v) in wave.iter().enumerate() {
+                        let x = r.min.x + r.width() * i as f32 / wave.len() as f32;
+                        let h = v / pk * r.height() * 0.5;
+                        pt.line_segment([Pos2::new(x, r.center().y - h), Pos2::new(x, r.center().y + h)], Stroke::new(1.5_f32, color));
+                    }
+                    let (r, _) = ui.allocate_exact_size(egui::vec2(w, 90.0), Sense::hover());
+                    let pt = ui.painter_at(r);
+                    pt.rect_filled(r, 4.0, Color32::from_rgb(8, 14, 22));
+                    let bands = &c.bands[k];
+                    let bw = r.width() / bands.len() as f32;
+                    for (i, d) in bands.iter().enumerate() {
+                        let h = ((d + 90.0) / 90.0).clamp(0.0, 1.0) * r.height();
+                        let x = r.min.x + bw * i as f32;
+                        pt.rect_filled(Rect::from_min_max(Pos2::new(x + 1.0, r.max.y - h), Pos2::new(x + bw - 1.0, r.max.y)), 1.0, color);
+                    }
+                    pt.text(Pos2::new(r.min.x + 4.0, r.min.y + 2.0), egui::Align2::LEFT_TOP, tr("low  →  high (to 20 kHz)"), egui::FontId::proportional(13.0), Color32::from_gray(170));
+                    if ui.add(egui::Button::new(egui::RichText::new(format!("▶ {} ({} {})", if k == 0 { tr("Play before") } else { tr("Play after") }, tr("pad"), pad + 1)).size(18.0)).min_size(egui::vec2(w, 38.0))).clicked() {
+                        play = Some((pad, None));
+                    }
+                });
+            }
+        });
+        ui.horizontal(|ui| {
+            if ui.add(egui::Button::new(egui::RichText::new(tr("▶ Before, then after")).size(18.0).strong()).fill(Color32::from_rgb(70, 110, 200)).min_size(egui::vec2(260.0, 40.0))).clicked() {
+                play = Some((cb, Some(ca)));
+            }
+            if let Some(f) = &c.folder {
+                if ui.button(tr("Open the Unleashed sounds")).clicked() {
+                    let _ = std::process::Command::new("open").arg(f).spawn();
+                }
+            }
+        });
+        if let Some((p, next)) = play {
+            let mut e = engine.lock().unwrap();
+            if let Some((_, q, n, _)) = self.cmp_play.take() {
+                e.unpress(q, Some(n));
+            }
+            e.press(p, Some(note), None, 0.9);
+            self.cmp_play = Some((Instant::now() + Duration::from_millis(2200), p, note, next));
+        }
+    }
+
     fn record_tab(&mut self, ui: &mut egui::Ui, engine: &Arc<Mutex<Engine>>, rec: &Arc<Mutex<Rec>>, hears: bool, fm1_out: Option<MidiOut>, ch: u8) {
         ui.label(egui::RichText::new(tr("Record the FM-1")).size(20.0).strong());
         if !hears {
@@ -1995,7 +2258,7 @@ impl SamplerUi {
                 }
             });
             // (Auto-sample records through the same input: the button waits while it runs)
-            let auto = self.auto.is_some();
+            let auto = self.auto.is_some() || self.unleash.is_some();
             let busy = (on && !auto) || self.rec_timed.is_some();
             let label = if busy { format!("■ {} ({:.1} s)", tr("Stop recording"), secs) } else { format!("{} {}", tr("Record into pad"), self.sel + 1) };
             let b = egui::Button::new(egui::RichText::new(label).size(19.0).strong()).fill(if busy { Color32::from_rgb(190, 40, 40) } else { Color32::from_rgb(120, 40, 40) });
@@ -2052,7 +2315,7 @@ impl SamplerUi {
             let ok = hears && fm1_out.is_some();
             let label = format!("{} {} ({} {}, ~{:.0} s)", tr("Auto-sample into pad"), self.sel + 1, notes.len(), tr("notes"), secs);
             if ui.add_enabled(ok, egui::Button::new(egui::RichText::new(label).size(17.0)).min_size(egui::vec2(300.0, 40.0))).clicked() {
-                if let Some(out) = fm1_out {
+                if let Some(out) = fm1_out.clone() {
                     let job = Arc::new(AutoJob { cancel: AtomicBool::new(false), done: AtomicBool::new(false), at: AtomicU32::new(0), of: notes.len() as u32, msg: Mutex::new(String::new()), zones: Mutex::new(Vec::new()) });
                     self.auto = Some(job.clone());
                     self.auto_pad = self.sel;
@@ -2063,6 +2326,10 @@ impl SamplerUi {
             if !ok {
                 ui.label(egui::RichText::new(tr("Needs the FM-1 plugged in over USB (its MIDI and its sound).")).color(Color32::from_gray(160)));
             }
+        }
+        ui.add_space(12.0);
+        if crate::unleash::ENABLED {
+            self.unleash_panel(ui, engine, rec, fm1_out.clone(), ch, hears);
         }
         ui.add_space(12.0);
         ui.label(egui::RichText::new(tr("Kit")).size(20.0).strong());

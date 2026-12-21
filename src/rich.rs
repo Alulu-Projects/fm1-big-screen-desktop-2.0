@@ -148,7 +148,7 @@ pub fn remove() {
 }
 
 /// The SoundFont, read once.
-fn font() -> Option<Arc<rustysynth::SoundFont>> {
+pub(crate) fn font() -> Option<Arc<rustysynth::SoundFont>> {
     static F: OnceLock<Mutex<Option<Arc<rustysynth::SoundFont>>>> = OnceLock::new();
     let m = F.get_or_init(Default::default);
     let mut g = m.lock().unwrap();

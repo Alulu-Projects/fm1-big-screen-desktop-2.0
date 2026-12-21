@@ -50,6 +50,12 @@ On the other end, my app catches the screen and makes it readable: as big as you
 high-contrast colours if you want, with the spyglass for notes and chords beside it. FM-1 Big Screen runs on Mac, Windows,
 Linux and Android, and iPhone and iPad are coming.
 
+### New in 1.3.70: the BBD Resonator, and a Dog Whistle
+
+**BBD Resonator** (in the **Sound** menu, built in, nothing to download), inspired by the Morphor ECHON 6: six voices, each an exciter (a burst of noise, a saw or a pulse) ringing a bucket-brigade delay line, darkened and gently driven the way BBD chips are, so it rings like a string, a pipe or a struck bar. Five settings: **Pluck**, **Airy Flute**, **Bowed Strings**, **Struck Bar** and **Dark Drone**. The FM-1's keys and your keyboard play it, out of this computer's sound, with any firmware.
+
+**Dog Whistle** (🐕 in the bar): a high warbling whistle (21 to 22.5 kHz) that dogs hear and most grown-ups don't. Click to start, again to stop; it stops by itself after 30 seconds. Not every speaker plays that high, and not every dog barks.
+
 ### New in 1.3.69: a Sampler, a truer Leslie, keys that follow the track
 
 **Sampler** (the **Sampler** button in the bar): 16 pads in a window of their own beside the FM-1's screen, which stays big. A built-in kit (drums, bass, stab, pad, a loop and a sliced loop), made inside the app, nothing to download. Every pad plays four ways: **One-shot**, **Loop** (always in time with the tempo, starting on the bar), **Slice** and **Keys** (up and down the keyboard). 16 steps for every pad, 4 patterns that change at the end of the bar, swing, accents and step recording; a mixer (level, pan, mute, solo, echo and room sends) with a ping-pong echo and a room in time with the beat. **Record the FM-1** straight into a pad (free, or 1, 2 or 4 bars), or **Auto-sample**: the app plays the FM-1 note by note and records each one, so a pad plays the FM-1's sound up and down your keyboard. Drop in your own WAV files. Keys 1234 QWER ASDF ZXCV play the pads, Space plays and stops; the FM-1's keys and your keyboard play the selected pad (or C2 to D#3 the 16 pads). The kit is kept between runs. Tried on a Mac with a real FM-1 (SLOOP); the Windows and Linux builds carry it too. Video: https://youtu.be/qZkq1Sz6Jxg

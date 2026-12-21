@@ -198,9 +198,13 @@ pub fn installed() -> Vec<String> {
     if crate::rich::downloaded() {
         ids.push(crate::rich::ID.to_string());       // Rich: GeneralUser GS, the closest instrument to the FM-1's sound
     }
+    ids.push(crate::bbd::ID.to_string());            // BBD Resonator: built in (a synth, nothing to download)
+    if crate::unleash::ENABLED && (crate::rich::downloaded() || crate::unleash::any()) {
+        ids.push(crate::unleash::ID.to_string());    // Unleashed: hi-res versions of the FM-1's own sounds
+    }
     let mut more: Vec<String> = sounds_dir()
         .and_then(|d| std::fs::read_dir(d).ok())
-        .map(|r| r.filter_map(|e| e.ok()?.file_name().into_string().ok()).filter(|n| !n.ends_with(".part") && n != crate::rich::ID && downloaded(n) && !ids.contains(n)).collect())
+        .map(|r| r.filter_map(|e| e.ok()?.file_name().into_string().ok()).filter(|n| !n.ends_with(".part") && n != crate::rich::ID && n != crate::unleash::ID && n != crate::bbd::ID && downloaded(n) && !ids.contains(n)).collect())
         .unwrap_or_default();
     more.sort();
     ids.extend(more);
@@ -360,6 +364,8 @@ pub const GROUPS: &[(&str, &[&str])] = &[
 /// A sound's name as people read it: "shakuhachi" -> "Shakuhachi", "altosax" -> "Alto Sax".
 pub fn pretty(id: &str) -> String {
     match id {
+        "unleashed" => return "Unleashed".into(),
+        "bbd" => return format!("BBD {}", crate::bbd::preset().name),
         "piano" => return "AIK Grand Piano".into(),
         "altosax" => return "Alto Sax".into(),
         "frenchhorn" => return "French Horn".into(),
@@ -504,6 +510,10 @@ struct Engine {
     ring: crate::scope::Ring,
     /// Rich instead of strips: GeneralUser GS (rich.rs)
     rich: Option<crate::rich::Rich>,
+    /// Unleashed: the library's hi-res versions of the FM-1's sounds (unleash.rs)
+    unleashed: Option<crate::unleash::Player>,
+    /// BBD Resonator (bbd.rs)
+    bbd: Option<crate::bbd::Bbd>,
 }
 
 impl Engine {
@@ -546,6 +556,12 @@ impl Engine {
                     if let Some(r) = &mut self.rich {
                         r.all_off();
                     }
+                    if let Some(u) = &mut self.unleashed {
+                        u.all_off();
+                    }
+                    if let Some(b) = &mut self.bbd {
+                        b.all_off();
+                    }
                 }
                 _ => {}
             }
@@ -560,6 +576,12 @@ impl Engine {
     fn note_on(&mut self, note: u8, vel: u8) {
         if let Some(r) = &mut self.rich {
             r.note_on(note, vel);                    // Rich: every key as played, with its velocity
+        }
+        if let Some(u) = &mut self.unleashed {
+            u.note_on(note, vel);
+        }
+        if let Some(b) = &mut self.bbd {
+            b.note_on(note, vel);
         }
         let key = fold(note);
         for v in self.voices.iter_mut().filter(|v| v.key == key) {
@@ -601,6 +623,12 @@ impl Engine {
     fn note_off(&mut self, note: u8) {
         if let Some(r) = &mut self.rich {
             r.note_off(note);
+        }
+        if let Some(u) = &mut self.unleashed {
+            u.note_off(note);
+        }
+        if let Some(b) = &mut self.bbd {
+            b.note_off(note);
         }
         let key = fold(note);
         for v in self.voices.iter_mut().filter(|v| v.key == key) {
@@ -658,6 +686,12 @@ impl Engine {
             r.render(&mut tmp);
             let g = 1.0 / (self.count.max(1) as f32).sqrt();
             out.iter_mut().zip(&tmp).for_each(|(o, t)| *o += t * g);
+        }
+        if let Some(u) = &mut self.unleashed {
+            u.render(out, 1.0 / (self.count.max(1) as f32).sqrt());
+        }
+        if let Some(b) = &mut self.bbd {
+            b.render(out, 1.0 / (self.count.max(1) as f32).sqrt());
         }
         // squeezed only near the top
         let mut loud = 0.0f32;
@@ -717,7 +751,7 @@ impl Mellotron {
         let device = output()?;
         let config = device.default_output_config().ok()?;
         let (rate, channels) = (config.sample_rate().0 as f32, config.channels() as usize);
-        let engine = Arc::new(Mutex::new(Engine { sound: sound.to_string(), layers: Vec::new(), layer_ids: Vec::new(), count: sound.split(',').filter(|n| !n.is_empty()).count(), voices: Vec::new(), fm1: Parser::default(), keys: Parser::default(), player: "FM-1".to_string(), ring: Default::default(), rich: None }));
+        let engine = Arc::new(Mutex::new(Engine { sound: sound.to_string(), layers: Vec::new(), layer_ids: Vec::new(), count: sound.split(',').filter(|n| !n.is_empty()).count(), voices: Vec::new(), fm1: Parser::default(), keys: Parser::default(), player: "FM-1".to_string(), ring: Default::default(), rich: None, unleashed: None, bbd: None }));
         let e = engine.clone();
         let names: Vec<String> = sound.split(',').filter(|n| !n.is_empty()).map(|n| n.to_string()).collect();
         std::thread::spawn(move || {
@@ -725,6 +759,10 @@ impl Mellotron {
                 if name == crate::rich::ID {
                     let r = crate::rich::Rich::new(rate as u32);   // (the SoundFont read once: ~1 s the first time)
                     e.lock().unwrap().rich = r;
+                } else if name == crate::unleash::ID {
+                    e.lock().unwrap().unleashed = Some(crate::unleash::Player::new(rate));
+                } else if name == crate::bbd::ID {
+                    e.lock().unwrap().bbd = Some(crate::bbd::Bbd::new(rate));
                 } else {
                     let s = strips(&name);
                     let mut en = e.lock().unwrap();
@@ -820,6 +858,7 @@ pub fn label() -> Option<String> {
     let en = e.lock().unwrap();
     let names: Vec<String> = en.sound.split(',').filter(|n| !n.is_empty()).map(|n| {
         if n == crate::rich::ID { format!("Rich {}", crate::rich::GM[crate::rich::program() as usize]) }
+        else if n == crate::unleash::ID { format!("Unleashed {}", crate::rich::FM1_SOUND.lock().unwrap()) }
         else if n == "piano" { format!("{} \u{00B7} {}", pretty(n), crate::i18n::tr(crate::lookout::SHORT[crate::lookout::TUNING.load(std::sync::atomic::Ordering::Relaxed) as usize % crate::lookout::SHORT.len()])) }
         else { pretty(n) }
     }).collect();
@@ -859,8 +898,23 @@ mod tests {
     }
 
     #[test]
+    fn bbd_plays_through_the_engine() {
+        let mut e = Engine { sound: "bbd".into(), layers: Vec::new(), layer_ids: Vec::new(), count: 1, voices: Vec::new(), fm1: Parser::default(), keys: Parser::default(), player: "FM-1".to_string(), ring: Default::default(), rich: None, unleashed: None, bbd: Some(crate::bbd::Bbd::new(48000.0)) };
+        e.parse(&[0x90, 60, 100]);                       // the FM-1's key
+        let mut out = vec![0.0f32; 24000];
+        e.mix(&mut out, 48000.0);
+        assert!(out.iter().map(|x| x * x).sum::<f32>() > 1.0, "it sounds");
+        e.parse(&[0x80, 60, 0]);
+        e.parse_from(true, &[0x90, 67, 90]);             // a keyboard key plays it too
+        let mut out = vec![0.0f32; 24000];
+        e.mix(&mut out, 48000.0);
+        assert!(out.iter().all(|x| x.is_finite()));
+        assert!(installed().iter().any(|i| i == crate::bbd::ID), "in the Sound menu");
+    }
+
+    #[test]
     fn screen_sysex_between_notes_makes_no_notes() {
-        let mut e = Engine { sound: "flute".into(), layers: vec![strips("flute")], layer_ids: vec!["flute".into()], count: 1, voices: Vec::new(), fm1: Parser::default(), keys: Parser::default(), player: "FM-1".to_string(), ring: Default::default(), rich: None };
+        let mut e = Engine { sound: "flute".into(), layers: vec![strips("flute")], layer_ids: vec!["flute".into()], count: 1, voices: Vec::new(), fm1: Parser::default(), keys: Parser::default(), player: "FM-1".to_string(), ring: Default::default(), rich: None, unleashed: None, bbd: None };
         // a note, then a screen message whose data looks like notes, then the note let go
         e.parse(&[0x90, 60, 100]);
         e.parse(&[0xf0, 0x7d, 0x46, 0x53, 0x01, 60, 0, 61, 100, 62]);
@@ -873,7 +927,7 @@ mod tests {
 
     #[test]
     fn a_keyboard_and_the_fm1_dont_mix_their_bytes() {
-        let mut e = Engine { sound: "flute".into(), layers: vec![strips("flute")], layer_ids: vec!["flute".into()], count: 1, voices: Vec::new(), fm1: Parser::default(), keys: Parser::default(), player: "FM-1".to_string(), ring: Default::default(), rich: None };
+        let mut e = Engine { sound: "flute".into(), layers: vec![strips("flute")], layer_ids: vec!["flute".into()], count: 1, voices: Vec::new(), fm1: Parser::default(), keys: Parser::default(), player: "FM-1".to_string(), ring: Default::default(), rich: None, unleashed: None, bbd: None };
         e.parse_from(false, &[0xf0, 0x7d, 0x46]);     // the FM-1 is in the middle of a screen message
         e.parse_from(true, &[0x90, 64, 90]);         // a keyboard key
         e.parse_from(false, &[61, 100, 62, 0xf7]);   // the rest of the screen message: no notes
@@ -883,7 +937,7 @@ mod tests {
 
     #[test]
     fn a_chord_stays_clean() {
-        let mut e = Engine { sound: "strings".into(), layers: vec![strips("strings")], layer_ids: vec!["strings".into()], count: 1, voices: Vec::new(), fm1: Parser::default(), keys: Parser::default(), player: "FM-1".to_string(), ring: Default::default(), rich: None };
+        let mut e = Engine { sound: "strings".into(), layers: vec![strips("strings")], layer_ids: vec!["strings".into()], count: 1, voices: Vec::new(), fm1: Parser::default(), keys: Parser::default(), player: "FM-1".to_string(), ring: Default::default(), rich: None, unleashed: None, bbd: None };
         e.parse(&[0x90, 48, 100, 0x90, 52, 100, 0x90, 55, 100, 0x90, 60, 100]);
         let mut out = vec![0.0f32; 48000];
         e.mix(&mut out, 48000.0);
@@ -942,6 +996,14 @@ pub fn usage() -> Vec<Usage> {
     let sounding = en.voices.len();
     let mut out = Vec::new();
     for id in en.sound.split(',').filter(|n| !n.is_empty()) {
+        if id == crate::bbd::ID {
+            out.push(Usage { name: label_of(id), bytes: 0, how: "a synth: six voices ringing bucket-brigade delay lines", short: "BBD synth", sounding });
+            continue;
+        }
+        if id == crate::unleash::ID {
+            out.push(Usage { name: label_of(id), bytes: 0, how: "hi-res versions of the FM-1's own sounds, made by Unleash", short: "Unleashed samples", sounding });
+            continue;
+        }
         if id == crate::rich::ID {
             out.push(Usage { name: label_of(id), bytes: crate::rich::bytes(), how: "a SoundFont: recordings of 128 instruments, played by a small synth", short: "SoundFont + synth", sounding });
             continue;

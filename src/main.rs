@@ -19,6 +19,9 @@ mod double;
 mod shimmer;
 mod leslie;
 mod sampler;
+mod unleash;
+mod dogwhistle;
+mod bbd;
 mod fm1base;
 mod glass;
 mod glyphs;
@@ -604,6 +607,10 @@ struct App {
     /// Sampler (sampler.rs): 16 pads, steps, its own window.
     sampler_open: bool,
     sampler_ui: sampler::SamplerUi,
+    /// The FM-1 sound the person said No to ("no hi-res sample"): the FM-1's own sound plays, not asked again.
+    unleash_declined: Option<String>,
+    /// Dog Whistle, while it plays.
+    whistle: Option<dogwhistle::Whistle>,
     /// Sweeten Voice (voicefx.rs): the microphone cleaned and polished, out of this computer's sound, while kept.
     voice: Option<voicefx::Voice>,
     /// The spyglass's other sources: every MIDI input (listen.rs), and notes heard in the FM-1's sound (pitch.rs).
@@ -791,6 +798,8 @@ impl App {
             leslie_view: false,
             sampler_open: false,
             sampler_ui: sampler::SamplerUi::default(),
+            unleash_declined: None,
+            whistle: None,
             voice: None,
             listen: listen::Listen::default(),
             tour: None,
@@ -2045,6 +2054,51 @@ impl App {
     }
 
     /// The sounds picked to play together (mellotron_sound holds them joined with commas).
+    /// Unleashed is a sound and the FM-1 played one the library has no hi-res version of: the FM-1's own sound plays,
+    /// and a message asks to make one (Unleash, in the Sampler) or to stay with the FM-1's sound.
+    fn unleash_frame(&mut self, ctx: &egui::Context) {
+        if !self.picked().iter().any(|p| p == unleash::ID) {
+            return;
+        }
+        self.apply_fm1_light();
+        let Some(name) = unleash::missing() else { return };
+        if self.unleash_declined.as_deref() == Some(name.as_str()) {
+            return;
+        }
+        let mins = self.sampler_ui.unleash_minutes();
+        let mut answer = None;
+        egui::Window::new(tr("No hi-res sample"))
+            .collapsible(false)
+            .resizable(false)
+            .anchor(egui::Align2::CENTER_CENTER, egui::vec2(0.0, 0.0))
+            .frame(egui::Frame::window(&ctx.style()).fill(Color32::from_rgb(18, 32, 46)).stroke(egui::Stroke::new(3.0_f32, Color32::from_rgb(60, 220, 100))).inner_margin(20.0))
+            .show(ctx, |ui| {
+                ui.set_max_width(560.0);
+                ui.label(egui::RichText::new(trf("No hi-res sample in the library for {}.", &[&name])).size(26.0).strong().color(Color32::WHITE));
+                ui.add_space(8.0);
+                ui.label(egui::RichText::new(trf("Do you want me to make one and add it? This may take about {} minutes.", &[&mins])).size(22.0));
+                ui.label(egui::RichText::new(tr("If not, you hear the sound out of the FM-1.")).size(20.0).color(Color32::from_gray(190)));
+                ui.add_space(12.0);
+                ui.horizontal(|ui| {
+                    if ui.add(egui::Button::new(egui::RichText::new(tr("Yes, make it")).size(22.0).strong().color(Color32::BLACK)).fill(Color32::from_rgb(60, 220, 100)).min_size(egui::vec2(220.0, 52.0))).clicked() {
+                        answer = Some(true);
+                    }
+                    if ui.add(egui::Button::new(egui::RichText::new(tr("No, use the FM-1's sound")).size(22.0)).min_size(egui::vec2(280.0, 52.0))).clicked() {
+                        answer = Some(false);
+                    }
+                });
+            });
+        match answer {
+            Some(true) => {
+                self.sampler_open = true;
+                self.sampler_ui.request_unleash();
+                self.unleash_declined = Some(name);   // (asked; while it's made, the FM-1's own sound)
+            }
+            Some(false) => self.unleash_declined = Some(name),
+            None => {}
+        }
+    }
+
     fn picked(&self) -> Vec<String> {
         self.mellotron_sound.split(',').filter(|s| !s.is_empty()).map(|s| s.to_string()).collect()
     }
@@ -2071,7 +2125,9 @@ impl App {
     /// (Back up is sent even if another app turned it down.)
     fn apply_fm1_light(&self) {
         // (a keyboard with its own FM-1 track picked keeps the FM-1 up: it plays that track)
-        let down = !self.mellotron_sound.is_empty() && !self.fm1_with_mellotron && !keys::KB_CHANNEL.lock().unwrap().values().any(|&c| c != keys::APP_SOUND);
+        // (Unleashed alone with no hi-res version of this FM-1 sound: the FM-1's own sound, the fallback)
+        let fallback = self.mellotron_sound == unleash::ID && unleash::missing().is_some();
+        let down = !self.mellotron_sound.is_empty() && !self.fm1_with_mellotron && !fallback && !keys::KB_CHANNEL.lock().unwrap().values().any(|&c| c != keys::APP_SOUND);
         if !FM1_DOWN.swap(down, std::sync::atomic::Ordering::Relaxed) && !down {
             FM1_UP_ONCE.store(true, std::sync::atomic::Ordering::Relaxed);
         }
@@ -2299,6 +2355,23 @@ impl App {
                         *rich::PICK.lock().unwrap() = new_pick;
                         self.store();
                     }
+                }
+                if unleash::ENABLED {
+                    // Unleashed (unleash.rs): everyone's hi-res versions of the FM-1's own sounds, one click
+                    ui.separator();
+                    ui.label(egui::RichText::new(tr("Unleashed library")).strong().color(Color32::from_rgb(60, 220, 100)));
+                    ui.label(tr("Hi-res versions of the FM-1's own sounds, made by Unleash and shared: each FM-1 sound matched to the closest hi-res instrument and tuned to the FM-1's tone. Then pick Unleashed in the Sound menu."));
+                    ui.horizontal(|ui| {
+                        let busy = unleash::pack_status().lock().unwrap().starts_with(tr("Downloading the Unleashed library…"));
+                        let label = if unleash::pack_installed() { tr("Update the Unleashed library") } else { tr("Download the Unleashed library") };
+                        if ui.add_enabled(!busy, egui::Button::new(egui::RichText::new(format!("⬇ {label}")).strong())).clicked() {
+                            unleash::get_pack(ctx.clone());
+                        }
+                        let st = unleash::pack_status().lock().unwrap().clone();
+                        if !st.is_empty() {
+                            ui.label(st);
+                        }
+                    });
                 }
                 // BIG SCREEN BIRDS OF THE WORLD (birds.rs): the real recordings, photos and names
                 ui.separator();
@@ -2866,6 +2939,41 @@ impl App {
                         });
                     }
                 }
+                if installed.iter().any(|i| i == bbd::ID) {
+                    ui.separator();
+                    ui.label(egui::RichText::new(tr("BBD Resonator (inspired by the Morphor ECHON 6)")).strong().color(Color32::from_rgb(255, 210, 31)))
+                        .on_hover_text(tr("Six voices, each an exciter ringing a bucket-brigade delay line: plucked strings, airy flutes, bowed and struck sounds. Built in, nothing to download."));
+                    check(ui, bbd::ID);
+                    if picked.iter().any(|p| p == bbd::ID) {
+                        let mut k = bbd::PRESET.load(std::sync::atomic::Ordering::Relaxed);
+                        for (i, pr) in bbd::PRESETS.iter().enumerate() {
+                            ui.selectable_value(&mut k, i as u8, pr.name);
+                        }
+                        bbd::PRESET.store(k, std::sync::atomic::Ordering::Relaxed);
+                    }
+                }
+                if installed.iter().any(|i| i == unleash::ID) {
+                    ui.separator();
+                    ui.label(egui::RichText::new(tr("Unleashed (hi-res versions of the FM-1's own sounds)")).strong().color(Color32::from_rgb(60, 220, 100)));
+                    check(ui, unleash::ID);
+                    if picked.iter().any(|p| p == unleash::ID) {
+                        let now = rich::FM1_SOUND.lock().unwrap().clone();
+                        let mine: Vec<unleash::Entry> = unleash::entries().into_iter().filter(|e| e.fm1_sound.trim().eq_ignore_ascii_case(now.trim())).collect();
+                        let mut pick = unleash::PICK.lock().unwrap().clone();
+                        let before = pick.clone();
+                        if mine.is_empty() {
+                            ui.label(trf("None yet for {}: play a note to make one, or Get sounds… for the shared library", &[&now]));
+                        } else {
+                            ui.selectable_value(&mut pick, None, tr("Newest for this sound"));
+                            for e in &mine {
+                                ui.selectable_value(&mut pick, Some(e.dir.clone()), e.label.clone());
+                            }
+                        }
+                        if pick != before {
+                            *unleash::PICK.lock().unwrap() = pick;
+                        }
+                    }
+                }
                 if installed.is_empty() {
                     ui.label(tr("No sounds yet: Get sounds… below"));
                 }
@@ -2972,6 +3080,24 @@ impl App {
                 self.leslie_view = true;
                 self.double_view = false;
                 self.shimmer_view = false;
+            }
+            if self.whistle.as_ref().is_some_and(|w| w.since.elapsed() >= dogwhistle::AUTO_OFF) {
+                self.whistle = None;   // (off by itself after 30 s: the dogs' ears and the tweeters)
+            }
+            let whistling = self.whistle.is_some();
+            let wl = if whistling { format!("🐕 {} {}", tr("Dog Whistle: on"), dogwhistle::AUTO_OFF.as_secs().saturating_sub(self.whistle.as_ref().map_or(0, |w| w.since.elapsed().as_secs()))) } else { format!("🐕 {}", tr("Dog Whistle")) };
+            if ui.selectable_label(whistling, wl)
+                .on_hover_text(tr("Dog Whistle: a high whistle (21 to 22.5 kHz) dogs hear and most grown-ups don't, out of this computer's sound. Click to start, again to stop; it stops by itself after 30 s. Not every speaker plays that high, and not every dog barks."))
+                .clicked() {
+                self.whistle = if whistling { None } else {
+                    match dogwhistle::Whistle::start() {
+                        Ok(w) => Some(w),
+                        Err(e) => { eprintln!("dog whistle: {e}"); None }
+                    }
+                };
+            }
+            if whistling {
+                ctx.request_repaint_after(Duration::from_millis(250));
             }
             if ui.selectable_label(self.sampler_open, tr("Sampler"))
                 .on_hover_text(tr("Sampler: 16 pads of sounds beside the FM-1, in a window of its own. One-shot, Loop, Slice and Keys; 16 steps, 4 patterns; a mixer, echo and room. Record the FM-1, or Auto-sample it note by note and play it up and down your keyboard. It plays on this computer's sound."))
@@ -3914,6 +4040,9 @@ impl eframe::App for App {
         self.spyglass_sources(ctx);
         self.tour_frame(ctx);
         self.macros_frame(ctx);
+        if unleash::ENABLED {
+            self.unleash_frame(ctx);
+        }
         if self.sampler_open {
             let out = self.link.as_ref().map(|l| l.out.clone());
             let felucca = self.shared.lock().unwrap().firmware.as_deref().is_some_and(|f| f.starts_with("FELUCCA"));
