@@ -919,6 +919,7 @@ mod tests {
 
     #[test]
     fn bbd_plays_through_the_engine() {
+        let _t = crate::bbd::tests::TURN.lock().unwrap_or_else(|e| e.into_inner());
         let mut e = Engine { sound: "bbd".into(), layers: Vec::new(), layer_ids: Vec::new(), count: 1, voices: Vec::new(), fm1: Parser::default(), keys: Parser::default(), player: "FM-1".to_string(), ring: Default::default(), rich: None, unleashed: None, bbd: Some(crate::bbd::Bbd::new(48000.0)), megafm: None };
         e.parse(&[0x90, 60, 100]);                       // the FM-1's key
         let mut out = vec![0.0f32; 24000];

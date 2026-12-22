@@ -167,8 +167,10 @@ impl Bbd {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
+    /// The tests share PRESET: they take turns.
+    pub(crate) static TURN: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
     fn play(preset: u8, note: u8, secs: f32) -> Vec<f32> {
         PRESET.store(preset, Ordering::Relaxed);
@@ -182,6 +184,7 @@ mod tests {
 
     #[test]
     fn pluck_rings_in_tune_and_dies_away() {
+        let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
         let rate = 48000.0;
         let v = play(0, 57, 1.5); // A3, 220 Hz
         // its pitch: zero crossings over a quarter second after the attack
@@ -197,6 +200,7 @@ mod tests {
 
     #[test]
     fn six_voices_at_most() {
+        let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
         PRESET.store(0, Ordering::Relaxed);
         let mut b = Bbd::new(48000.0);
         for n in 60..70 {
@@ -207,6 +211,7 @@ mod tests {
 
     #[test]
     fn held_flute_keeps_sounding_then_stops() {
+        let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
         PRESET.store(1, Ordering::Relaxed);
         let rate = 48000.0;
         let mut b = Bbd::new(rate);
@@ -229,6 +234,7 @@ mod demo {
     #[test]
     #[ignore]
     fn bbd_demo() {
+        let _t = super::tests::TURN.lock().unwrap_or_else(|e| e.into_inner());
         let dir = std::env::var("BBD_DEMO").unwrap();
         let rate = 48000u32;
         for (i, p) in PRESETS.iter().enumerate() {
