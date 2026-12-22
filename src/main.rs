@@ -19,11 +19,14 @@ mod double;
 mod shimmer;
 mod leslie;
 mod melancholy;
+mod studio;
 mod sampler;
 mod unleash;
 mod dogwhistle;
 mod bbd;
 mod megafm;
+mod orchestra;
+mod brass;
 mod fm1base;
 mod glass;
 mod glyphs;
@@ -607,6 +610,11 @@ struct App {
     /// Melancholy (melancholy.rs): the FM-1's sound made wistful, while kept.
     melancholy: Option<melancholy::Melancholy>,
     melancholy_view: bool,
+    /// Studio (studio.rs): the FM-1 through a 1960s London studio, while kept.
+    studio: Option<studio::Studio>,
+    studio_view: bool,
+    /// Studio Brass's knob window open.
+    brass_knobs: bool,
     /// Leslie on: the bottom bar's room shows its switch and sliders (else the buttons).
     leslie_view: bool,
     /// Sampler (sampler.rs): 16 pads, steps, its own window.
@@ -802,6 +810,9 @@ impl App {
             leslie: None,
             melancholy: None,
             melancholy_view: false,
+            studio: None,
+            studio_view: false,
+            brass_knobs: false,
             leslie_view: false,
             sampler_open: false,
             sampler_ui: sampler::SamplerUi::default(),
@@ -848,6 +859,18 @@ impl App {
                 let v = if v.len() == 5 { v } else { melancholy::DEFAULTS.to_vec() };
                 for (s, x) in [&melancholy::NOSTALGIA, &melancholy::FRAGILE, &melancholy::DISTANCE, &melancholy::MEMORY, &melancholy::LEVEL].iter().zip(v) {
                     s.store(x, std::sync::atomic::Ordering::Relaxed);
+                }
+                let v: Vec<u32> = saved["studio_sliders"].as_array().map(|a| a.iter().filter_map(|x| x.as_u64().map(|x| x as u32)).collect()).unwrap_or_default();
+                let v = if v.len() == 5 { v } else { studio::DEFAULTS.to_vec() };
+                for (s, x) in [&studio::TAPE, &studio::COMPRESS, &studio::CHAMBER, &studio::ECHO, &studio::LEVEL].iter().zip(v) {
+                    s.store(x, std::sync::atomic::Ordering::Relaxed);
+                }
+                if let Some(a) = saved["brass_knobs"].as_array() {
+                    for (k, v) in brass::KNOBS.iter().zip(a) {
+                        if let Some(v) = v.as_u64() {
+                            k.store(v.min(100) as u32, std::sync::atomic::Ordering::Relaxed);
+                        }
+                    }
                 }
                 leslie::FAST.store(saved["leslie_fast"].as_bool().unwrap_or(false), std::sync::atomic::Ordering::Relaxed);
             },
@@ -1004,7 +1027,7 @@ impl App {
     fn store(&self) {
         let Some(path) = settings_path() else { return };
         let _ = std::fs::create_dir_all(path.parent().unwrap());
-        let mut s = json!({ "look": self.look.key(), "screen_bright": self.screen_bright, "match_fm1": self.match_fm1, "keys": self.keys_choice, "all_keys": self.all_keys, "keys_channel": self.keys_channel, "kb_channel": keys::KB_CHANNEL.lock().unwrap().clone(), "minilab_declined": self.minilab_declined, "spyglass": self.glass_on, "mirror": self.mirror_on, "smooth": self.smooth_on, "spyglass_float": self.glass_float, "mellotron": self.mellotron_sound, "fm1_with_mellotron": self.fm1_with_mellotron, "sweeten": self.sweeten, "knobs": self.knobs_on, "lights": self.lights_on && !self.lights_auto, "keyboard_controls": controls::remembered(), "last_played": *keys::LAST_PLAYED.lock().unwrap(), "flavor": lookout::TUNING.load(std::sync::atomic::Ordering::Relaxed), "a4": lookout::A4.load(std::sync::atomic::Ordering::Relaxed), "rich_pick": *rich::PICK.lock().unwrap(), "last_firmware": self.last_firmware, "side_by_side": self.side_by_side, "unit_looks": self.unit_looks.iter().map(|(k, l)| (k.clone(), json!({ "color": l.color, "border": l.border, "name": l.name }))).collect::<serde_json::Map<String, serde_json::Value>>(), "fm1_port": self.port, "locked": self.locked, "language": i18n::choice(), "voice": self.sh_speak, "speak": self.speaker.on, "voice_level": voicefx::LEVEL.load(std::sync::atomic::Ordering::Relaxed), "double_sliders": [double::DELAY.load(std::sync::atomic::Ordering::Relaxed), double::DRIFT.load(std::sync::atomic::Ordering::Relaxed), double::LEVEL.load(std::sync::atomic::Ordering::Relaxed), double::WIDTH.load(std::sync::atomic::Ordering::Relaxed)], "shimmer_sliders": [shimmer::SPACE.load(std::sync::atomic::Ordering::Relaxed), shimmer::SHIMMER.load(std::sync::atomic::Ordering::Relaxed), shimmer::ECHO.load(std::sync::atomic::Ordering::Relaxed), shimmer::LEVEL.load(std::sync::atomic::Ordering::Relaxed)], "leslie_sliders": [leslie::DRIVE.load(std::sync::atomic::Ordering::Relaxed), leslie::LEVEL.load(std::sync::atomic::Ordering::Relaxed), leslie::WIDTH.load(std::sync::atomic::Ordering::Relaxed)], "leslie_fast": leslie::FAST.load(std::sync::atomic::Ordering::Relaxed), "melancholy_sliders": ([&melancholy::NOSTALGIA, &melancholy::FRAGILE, &melancholy::DISTANCE, &melancholy::MEMORY, &melancholy::LEVEL].map(|a| a.load(std::sync::atomic::Ordering::Relaxed))) });
+        let mut s = json!({ "look": self.look.key(), "screen_bright": self.screen_bright, "match_fm1": self.match_fm1, "keys": self.keys_choice, "all_keys": self.all_keys, "keys_channel": self.keys_channel, "kb_channel": keys::KB_CHANNEL.lock().unwrap().clone(), "minilab_declined": self.minilab_declined, "spyglass": self.glass_on, "mirror": self.mirror_on, "smooth": self.smooth_on, "spyglass_float": self.glass_float, "mellotron": self.mellotron_sound, "fm1_with_mellotron": self.fm1_with_mellotron, "sweeten": self.sweeten, "knobs": self.knobs_on, "lights": self.lights_on && !self.lights_auto, "keyboard_controls": controls::remembered(), "last_played": *keys::LAST_PLAYED.lock().unwrap(), "flavor": lookout::TUNING.load(std::sync::atomic::Ordering::Relaxed), "a4": lookout::A4.load(std::sync::atomic::Ordering::Relaxed), "rich_pick": *rich::PICK.lock().unwrap(), "last_firmware": self.last_firmware, "side_by_side": self.side_by_side, "unit_looks": self.unit_looks.iter().map(|(k, l)| (k.clone(), json!({ "color": l.color, "border": l.border, "name": l.name }))).collect::<serde_json::Map<String, serde_json::Value>>(), "fm1_port": self.port, "locked": self.locked, "language": i18n::choice(), "voice": self.sh_speak, "speak": self.speaker.on, "voice_level": voicefx::LEVEL.load(std::sync::atomic::Ordering::Relaxed), "double_sliders": [double::DELAY.load(std::sync::atomic::Ordering::Relaxed), double::DRIFT.load(std::sync::atomic::Ordering::Relaxed), double::LEVEL.load(std::sync::atomic::Ordering::Relaxed), double::WIDTH.load(std::sync::atomic::Ordering::Relaxed)], "shimmer_sliders": [shimmer::SPACE.load(std::sync::atomic::Ordering::Relaxed), shimmer::SHIMMER.load(std::sync::atomic::Ordering::Relaxed), shimmer::ECHO.load(std::sync::atomic::Ordering::Relaxed), shimmer::LEVEL.load(std::sync::atomic::Ordering::Relaxed)], "leslie_sliders": [leslie::DRIVE.load(std::sync::atomic::Ordering::Relaxed), leslie::LEVEL.load(std::sync::atomic::Ordering::Relaxed), leslie::WIDTH.load(std::sync::atomic::Ordering::Relaxed)], "leslie_fast": leslie::FAST.load(std::sync::atomic::Ordering::Relaxed), "brass_knobs": (brass::KNOBS.iter().map(|a| a.load(std::sync::atomic::Ordering::Relaxed)).collect::<Vec<u32>>()), "studio_sliders": ([&studio::TAPE, &studio::COMPRESS, &studio::CHAMBER, &studio::ECHO, &studio::LEVEL].map(|a| a.load(std::sync::atomic::Ordering::Relaxed))), "melancholy_sliders": ([&melancholy::NOSTALGIA, &melancholy::FRAGILE, &melancholy::DISTANCE, &melancholy::MEMORY, &melancholy::LEVEL].map(|a| a.load(std::sync::atomic::Ordering::Relaxed))) });
         #[cfg(feature = "debugger")]
         {
             s["debugger_dark"] = json!(debugui::is_dark());
@@ -1325,6 +1348,53 @@ impl App {
         });
     }
 
+    fn studio_sliders(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal_top(|ui| {
+            ui.vertical(|ui| {
+                if ui.add_sized([140.0, 32.0], egui::Button::new(tr("Studio off")).wrap_mode(egui::TextWrapMode::Extend)).clicked() {
+                    self.toggle_studio();
+                }
+                if ui.add_sized([140.0, 32.0], egui::Button::new(tr("Buttons")).wrap_mode(egui::TextWrapMode::Extend)).on_hover_text(tr("The bar's buttons (Sliders there brings these back)")).clicked() {
+                    self.studio_view = false;
+                }
+                if ui.add_sized([140.0, 32.0], egui::Button::new(tr("Reset")).wrap_mode(egui::TextWrapMode::Extend)).on_hover_text(tr("The Studio sliders back to where they start")).clicked() {
+                    for (s, x) in [&studio::TAPE, &studio::COMPRESS, &studio::CHAMBER, &studio::ECHO, &studio::LEVEL].iter().zip(studio::DEFAULTS) {
+                        s.store(x, std::sync::atomic::Ordering::Relaxed);
+                    }
+                    self.store();
+                }
+            });
+            ui.vertical(|ui| {
+                ui.label(egui::RichText::new(tr("Best: hear only this computer")).color(Color32::from_rgb(255, 200, 90)))
+                    .on_hover_text(tr("Studio changes the sound itself (tape, compressor). The FM-1's own output plays it plain at the same time: listen through this computer's speakers or headphones, with the FM-1's own output turned off."));
+                ui.spacing_mut().slider_width = 50.0;
+                let mut changed = false;
+                let mut slide = |ui: &mut egui::Ui, a: &std::sync::atomic::AtomicU32, range: std::ops::RangeInclusive<f32>, name: &str, tip: &str| {
+                    let mut v = a.load(std::sync::atomic::Ordering::Relaxed) as f32;
+                    let r = ui.add(egui::Slider::new(&mut v, range).text(name).suffix("%").max_decimals(0)).on_hover_text(tip);
+                    if r.changed() {
+                        a.store(v.round() as u32, std::sync::atomic::Ordering::Relaxed);
+                    }
+                    changed |= r.drag_stopped() || (r.changed() && !r.dragged());
+                };
+                ui.horizontal(|ui| {
+                    slide(ui, &studio::TAPE, 0.0..=100.0, tr("Tape"), tr("A tube tape machine: warm saturation, a bump in the lows, the top gently rounded"));
+                    slide(ui, &studio::COMPRESS, 0.0..=100.0, tr("Compress"), tr("A slow tube compressor: loud notes pulled down, quiet ones lifted"));
+                });
+                ui.horizontal(|ui| {
+                    slide(ui, &studio::CHAMBER, 0.0..=100.0, tr("Chamber"), tr("The echo chamber: a bright stone room around the sound"));
+                    slide(ui, &studio::ECHO, 0.0..=100.0, tr("Echo"), tr("A tape echo feeding the chamber: short repeats that bloom into the room"));
+                });
+                ui.horizontal(|ui| {
+                    slide(ui, &studio::LEVEL, 0.0..=150.0, tr("Level"), tr("How loud Studio is"));
+                });
+                if changed {
+                    self.store();
+                }
+            });
+        });
+    }
+
     fn melancholy_sliders(&mut self, ui: &mut egui::Ui) {
         ui.horizontal_top(|ui| {
             ui.vertical(|ui| {
@@ -1552,6 +1622,115 @@ impl App {
                     self.shimmer_view = true;
                     self.double_view = false;
                     self.sh_say(tr("Shimmer on: the FM-1 in a big, glowing space").into(), "Shimmer on");
+                }
+                Err(why) => self.sh_say(tr(why).into(), why),
+            }
+        }
+    }
+
+    /// Studio Brass's knobs, in a window like the instrument's own panel: eight knobs, then the master EQ and level.
+    fn brass_window(&mut self, ctx: &egui::Context) {
+        let on = self.mellotron_sound.split(',').any(|n| n == brass::ID);
+        if !on || !self.brass_knobs {
+            return;
+        }
+        let mut open = true;
+        let mut changed = false;
+        egui::Window::new(tr("Studio Brass"))
+            .open(&mut open)
+            .collapsible(false)
+            .resizable(false)
+            .default_pos(egui::pos2(60.0, 120.0))
+            .frame(egui::Frame::window(&ctx.style()).fill(Color32::from_rgb(38, 62, 30)))
+            .show(ctx, |ui| {
+                let knob = |ui: &mut egui::Ui, i: usize, changed: &mut bool| {
+                    ui.allocate_ui_with_layout(egui::vec2(84.0, 96.0), egui::Layout::top_down(egui::Align::Center), |ui| {
+                        let (rect, resp) = ui.allocate_exact_size(egui::vec2(64.0, 64.0), egui::Sense::click_and_drag());
+                        let a = &brass::KNOBS[i];
+                        let mut v = a.load(std::sync::atomic::Ordering::Relaxed) as f32;
+                        if resp.dragged() {
+                            v = (v + (resp.drag_delta().x - resp.drag_delta().y) * 0.5).clamp(0.0, 100.0);
+                            a.store(v.round() as u32, std::sync::atomic::Ordering::Relaxed);
+                        }
+                        if resp.drag_stopped() {
+                            *changed = true;
+                        }
+                        if resp.double_clicked() {
+                            a.store(brass::DEFAULTS[i], std::sync::atomic::Ordering::Relaxed);
+                            *changed = true;
+                        }
+                        let p = ui.painter();
+                        let c = rect.center();
+                        p.circle_filled(c, 26.0, Color32::from_gray(30));
+                        p.circle_stroke(c, 26.0, egui::Stroke::new(2.0_f32, Color32::from_gray(70)));
+                        // the blue arc: how far it is turned, from 7 o'clock to 5 o'clock
+                        let start = std::f32::consts::PI * 0.75;
+                        let sweep = std::f32::consts::PI * 1.5 * v / 100.0;
+                        let pts: Vec<egui::Pos2> = (0..=24).map(|s| {
+                            let ang = start + sweep * s as f32 / 24.0;
+                            c + egui::vec2(ang.cos(), ang.sin()) * 30.0
+                        }).collect();
+                        p.add(egui::Shape::line(pts, egui::Stroke::new(3.0_f32, Color32::from_rgb(40, 170, 230))));
+                        let ang = start + sweep;
+                        p.line_segment([c + egui::vec2(ang.cos(), ang.sin()) * 8.0, c + egui::vec2(ang.cos(), ang.sin()) * 22.0], egui::Stroke::new(3.0_f32, Color32::WHITE));
+                        let resp = resp.on_hover_text(format!("{}: {}%. {}", tr(brass::NAMES[i]), v.round(), tr(brass::TIPS[i])));
+                        let _ = resp;
+                        ui.label(egui::RichText::new(tr(brass::NAMES[i])).color(Color32::WHITE).size(15.0));
+                    });
+                };
+                ui.horizontal_top(|ui| {
+                    ui.vertical(|ui| {
+                        ui.horizontal(|ui| { for i in 0..4 { knob(ui, i, &mut changed); } });
+                        ui.add_space(8.0);
+                        ui.horizontal(|ui| { for i in 4..8 { knob(ui, i, &mut changed); } });
+                    });
+                    ui.add_space(16.0);
+                    for i in 8..12 {
+                        ui.allocate_ui_with_layout(egui::vec2(64.0, 200.0), egui::Layout::top_down(egui::Align::Center), |ui| {
+                            let a = &brass::KNOBS[i];
+                            let mut v = a.load(std::sync::atomic::Ordering::Relaxed) as f32;
+                            let r = ui.add_sized([30.0, 150.0], egui::Slider::new(&mut v, 0.0..=100.0).vertical().show_value(false)).on_hover_text(tr(brass::TIPS[i]));
+                            if r.changed() {
+                                a.store(v.round() as u32, std::sync::atomic::Ordering::Relaxed);
+                            }
+                            changed |= r.drag_stopped() || (r.changed() && !r.dragged());
+                            ui.label(egui::RichText::new(tr(brass::NAMES[i])).color(Color32::WHITE).size(13.0));
+                        });
+                    }
+                });
+                ui.horizontal_wrapped(|ui| {
+                    ui.set_max_width(640.0);
+                    ui.label(egui::RichText::new(tr("Drag a knob up or right to turn it up; double-click: back to the start.")).color(Color32::from_gray(200)));
+                    if ui.button(tr("Reset")).clicked() {
+                        for (a, d) in brass::KNOBS.iter().zip(brass::DEFAULTS) {
+                            a.store(d, std::sync::atomic::Ordering::Relaxed);
+                        }
+                        changed = true;
+                    }
+                });
+            });
+        if !open {
+            self.brass_knobs = false;
+        }
+        if changed {
+            self.store();
+        }
+    }
+
+    /// Studio (studio.rs) on or off: the button.
+    fn toggle_studio(&mut self) {
+        if self.studio.take().is_some() {
+            self.sh_say(tr("Studio off").into(), "Studio off");
+        } else {
+            match studio::Studio::start() {
+                Ok(m) => {
+                    self.studio = Some(m);
+                    self.studio_view = true;
+                    self.double_view = false;
+                    self.shimmer_view = false;
+                    self.leslie_view = false;
+                    self.melancholy_view = false;
+                    self.sh_say(tr("Studio on: the FM-1 through a 1960s London studio").into(), "Studio on");
                 }
                 Err(why) => self.sh_say(tr(why).into(), why),
             }
@@ -2205,7 +2384,11 @@ impl App {
         // (a keyboard with its own FM-1 track picked keeps the FM-1 up: it plays that track)
         // (Unleashed alone with no hi-res version of this FM-1 sound: the FM-1's own sound, the fallback)
         let fallback = self.mellotron_sound == unleash::ID && unleash::missing().is_some();
-        let down = !self.mellotron_sound.is_empty() && !self.fm1_with_mellotron && !fallback && !keys::KB_CHANNEL.lock().unwrap().values().any(|&c| c != keys::APP_SOUND);
+        let down = !self.mellotron_sound.is_empty() && !self.fm1_with_mellotron && !fallback && !{
+            // (only keyboards plugged in now: a saved one that's away, a MiniLab say, doesn't keep the FM-1 up)
+            let here = keys::sources();
+            keys::KB_CHANNEL.lock().unwrap().iter().any(|(port, &c)| c != keys::APP_SOUND && here.contains(port))
+        };
         if !FM1_DOWN.swap(down, std::sync::atomic::Ordering::Relaxed) && !down {
             FM1_UP_ONCE.store(true, std::sync::atomic::Ordering::Relaxed);
         }
@@ -3017,6 +3200,28 @@ impl App {
                         });
                     }
                 }
+                if installed.iter().any(|i| i == brass::ID) {
+                    ui.separator();
+                    ui.label(egui::RichText::new(tr("Studio Brass (inspired by Arturia's Abbey Road Brass)")).strong().color(Color32::from_rgb(240, 200, 60)))
+                        .on_hover_text(tr("A brass section from Rich's hi-res trumpets, trombones and horns, with eight big knobs: Brightness, Timbre, Time, Movement, Chorus, Phaser, Delay, Reverb, and a master EQ. Needs Rich (Get sounds)."));
+                    check(ui, brass::ID);
+                    if picked.iter().any(|p| p == brass::ID) && ui.button(tr("Brass knobs")).clicked() {
+                        self.brass_knobs = true;
+                    }
+                }
+                if installed.iter().any(|i| i == orchestra::ID) {
+                    ui.separator();
+                    ui.label(egui::RichText::new(tr("Studio Orchestra (inspired by Spitfire Audio's Abbey Road One)")).strong().color(Color32::from_rgb(230, 190, 120)))
+                        .on_hover_text(tr("A film orchestra in a big scoring hall: each section layers several hi-res Rich instruments, spread like real players, the low notes doubled by the basses. Needs Rich (Get sounds)."));
+                    check(ui, orchestra::ID);
+                    if picked.iter().any(|p| p == orchestra::ID) {
+                        let mut k = orchestra::SECTION.load(std::sync::atomic::Ordering::Relaxed);
+                        for (i, sec) in orchestra::SECTIONS.iter().enumerate() {
+                            ui.selectable_value(&mut k, i as u8, sec.name);
+                        }
+                        orchestra::SECTION.store(k, std::sync::atomic::Ordering::Relaxed);
+                    }
+                }
                 if megafm::ENABLED && installed.iter().any(|i| i == megafm::ID) {
                     ui.separator();
                     ui.label(egui::RichText::new(tr("MegaFM (inspired by the Twisted Electrons MEGAfm)")).strong().color(Color32::from_rgb(90, 200, 255)))
@@ -3171,6 +3376,18 @@ impl App {
                 self.leslie_view = true;
                 self.double_view = false;
                 self.shimmer_view = false;
+            }
+            if ui.selectable_label(self.studio.is_some(), tr("Studio"))
+                .on_hover_text(tr("Studio: the FM-1's sound through a 1960s London studio, inspired by the Waves Abbey Road Collection. A tube tape machine, a tube compressor, then the echo chamber fed by a tape echo. Any firmware: it plays on this computer's sound."))
+                .clicked() {
+                self.toggle_studio();
+            }
+            if self.studio.is_some() && ui.button(tr("Desk")).on_hover_text(tr("Studio's sliders: Tape, Compress, Chamber, Echo, Level")).clicked() {
+                self.studio_view = true;
+                self.double_view = false;
+                self.shimmer_view = false;
+                self.leslie_view = false;
+                self.melancholy_view = false;
             }
             if melancholy::ENABLED && ui.selectable_label(self.melancholy.is_some(), tr("Melancholy"))
                 .on_hover_text(tr("Melancholy: the FM-1's sound made wistful, inspired by the FRAKnoise Melancholytron. Four feelings to turn: Nostalgia (an old tape machine), Fragile (it can't hold steady), Distance (far away) and Memory (an old record's hiss and crackle). Any firmware: it plays on this computer's sound."))
@@ -3811,7 +4028,7 @@ impl App {
 
     /// The spyglass's top line: the Mellotron's or a tuning's when on, else the FM-1's sound; "+ Double" when on.
     fn glass_sound(&self, shared: &Mutex<Shared>) -> Option<String> {
-        lookout::header(mellotron::label().or_else(lookout::label).or_else(|| shared.lock().unwrap().sound.clone().map(|s| format!("FM-1 \u{00B7} {s}"))).map(|s| if double::is_on() { format!("{s} + Double") } else { s }).map(|s| if shimmer::is_on() { format!("{s} + Shimmer") } else { s }).map(|s| if leslie::is_on() { format!("{s} + Leslie") } else { s }).map(|s| if melancholy::is_on() { format!("{s} + Melancholy") } else { s }))
+        lookout::header(mellotron::label().or_else(lookout::label).or_else(|| shared.lock().unwrap().sound.clone().map(|s| format!("FM-1 \u{00B7} {s}"))).map(|s| if double::is_on() { format!("{s} + Double") } else { s }).map(|s| if shimmer::is_on() { format!("{s} + Shimmer") } else { s }).map(|s| if leslie::is_on() { format!("{s} + Leslie") } else { s }).map(|s| if melancholy::is_on() { format!("{s} + Melancholy") } else { s }).map(|s| if studio::is_on() { format!("{s} + Studio") } else { s }))
     }
 
     /// The spyglass over the screen area: the first time in the room beside the FM-1's (square,
@@ -3920,7 +4137,7 @@ fn float_ui(ctx: &egui::Context, float: &Mutex<Float>, played: &Mutex<keys::Play
         f.at = at;
         f.dirty = true;
     }
-    let sound = lookout::header(mellotron::label().or_else(lookout::label).or_else(|| shared.lock().unwrap().sound.clone().map(|s| format!("FM-1 \u{00B7} {s}"))).map(|s| if double::is_on() { format!("{s} + Double") } else { s }).map(|s| if shimmer::is_on() { format!("{s} + Shimmer") } else { s }).map(|s| if leslie::is_on() { format!("{s} + Leslie") } else { s }).map(|s| if melancholy::is_on() { format!("{s} + Melancholy") } else { s }));
+    let sound = lookout::header(mellotron::label().or_else(lookout::label).or_else(|| shared.lock().unwrap().sound.clone().map(|s| format!("FM-1 \u{00B7} {s}"))).map(|s| if double::is_on() { format!("{s} + Double") } else { s }).map(|s| if shimmer::is_on() { format!("{s} + Shimmer") } else { s }).map(|s| if leslie::is_on() { format!("{s} + Leslie") } else { s }).map(|s| if melancholy::is_on() { format!("{s} + Melancholy") } else { s }).map(|s| if studio::is_on() { format!("{s} + Studio") } else { s }));
     egui::CentralPanel::default().frame(egui::Frame::NONE).show(ctx, |ui| {
         let area = ui.max_rect();
         let (c, d) = (area.center(), f.size);
@@ -4145,6 +4362,7 @@ impl eframe::App for App {
         if unleash::ENABLED {
             self.unleash_frame(ctx);
         }
+        self.brass_window(ctx);
         if self.sampler_open {
             let out = self.link.as_ref().map(|l| l.out.clone());
             let felucca = self.shared.lock().unwrap().firmware.as_deref().is_some_and(|f| f.starts_with("FELUCCA"));
@@ -4190,6 +4408,10 @@ impl eframe::App for App {
             egui::TopBottomPanel::bottom("buttons").exact_height(self.bar_h).show_separator_line(false)
                 .frame(egui::Frame::new().fill(Color32::from_gray(28)).inner_margin(egui::Margin::same(10)))
                 .show(ctx, |ui| self.leslie_sliders(ui));
+        } else if self.studio.is_some() && self.studio_view && self.bar_h > 0.0 && !showing_help {
+            egui::TopBottomPanel::bottom("buttons").exact_height(self.bar_h).show_separator_line(false)
+                .frame(egui::Frame::new().fill(Color32::from_gray(28)).inner_margin(egui::Margin::same(10)))
+                .show(ctx, |ui| self.studio_sliders(ui));
         } else if self.melancholy.is_some() && self.melancholy_view && self.bar_h > 0.0 && !showing_help {
             egui::TopBottomPanel::bottom("buttons").exact_height(self.bar_h).show_separator_line(false)
                 .frame(egui::Frame::new().fill(Color32::from_gray(28)).inner_margin(egui::Margin::same(10)))

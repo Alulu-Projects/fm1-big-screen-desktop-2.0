@@ -199,6 +199,10 @@ pub fn installed() -> Vec<String> {
         ids.push(crate::rich::ID.to_string());       // Rich: GeneralUser GS, the closest instrument to the FM-1's sound
     }
     ids.push(crate::bbd::ID.to_string());
+    if crate::rich::downloaded() {
+        ids.push(crate::orchestra::ID.to_string());  // Studio Orchestra: Rich's instruments, layered
+        ids.push(crate::brass::ID.to_string());      // Studio Brass: Rich's brass with eight knobs
+    }
     if crate::megafm::ENABLED {
         ids.push(crate::megafm::ID.to_string());    // MegaFM: built in too
     }            // BBD Resonator: built in (a synth, nothing to download)
@@ -207,7 +211,7 @@ pub fn installed() -> Vec<String> {
     }
     let mut more: Vec<String> = sounds_dir()
         .and_then(|d| std::fs::read_dir(d).ok())
-        .map(|r| r.filter_map(|e| e.ok()?.file_name().into_string().ok()).filter(|n| !n.ends_with(".part") && n != crate::rich::ID && n != crate::unleash::ID && n != crate::bbd::ID && n != crate::megafm::ID && downloaded(n) && !ids.contains(n)).collect())
+        .map(|r| r.filter_map(|e| e.ok()?.file_name().into_string().ok()).filter(|n| !n.ends_with(".part") && n != crate::rich::ID && n != crate::unleash::ID && n != crate::bbd::ID && n != crate::megafm::ID && n != crate::orchestra::ID && n != crate::brass::ID && downloaded(n) && !ids.contains(n)).collect())
         .unwrap_or_default();
     more.sort();
     ids.extend(more);
@@ -370,6 +374,8 @@ pub fn pretty(id: &str) -> String {
         "unleashed" => return "Unleashed".into(),
         "bbd" => return format!("BBD {}", crate::bbd::preset().name),
         "megafm" => return format!("MegaFM {}", crate::megafm::patch().name),
+        "brass" => return "Studio Brass".into(),
+        "orchestra" => return format!("Orchestra: {}", crate::orchestra::section().name),
         "piano" => return "AIK Grand Piano".into(),
         "altosax" => return "Alto Sax".into(),
         "frenchhorn" => return "French Horn".into(),
@@ -520,6 +526,10 @@ struct Engine {
     bbd: Option<crate::bbd::Bbd>,
     /// MegaFM (megafm.rs)
     megafm: Option<crate::megafm::MegaFm>,
+    /// Studio Orchestra (orchestra.rs)
+    orchestra: Option<crate::orchestra::Orchestra>,
+    /// Studio Brass (brass.rs)
+    brass: Option<crate::brass::Brass>,
 }
 
 impl Engine {
@@ -571,6 +581,12 @@ impl Engine {
                     if let Some(m) = &mut self.megafm {
                         m.all_off();
                     }
+                    if let Some(o) = &mut self.orchestra {
+                        o.all_off();
+                    }
+                    if let Some(b) = &mut self.brass {
+                        b.all_off();
+                    }
                 }
                 _ => {}
             }
@@ -594,6 +610,12 @@ impl Engine {
         }
         if let Some(m) = &mut self.megafm {
             m.note_on(note, vel);
+        }
+        if let Some(o) = &mut self.orchestra {
+            o.note_on(note, vel);
+        }
+        if let Some(b) = &mut self.brass {
+            b.note_on(note, vel);
         }
         let key = fold(note);
         for v in self.voices.iter_mut().filter(|v| v.key == key) {
@@ -644,6 +666,12 @@ impl Engine {
         }
         if let Some(m) = &mut self.megafm {
             m.note_off(note);
+        }
+        if let Some(o) = &mut self.orchestra {
+            o.note_off(note);
+        }
+        if let Some(b) = &mut self.brass {
+            b.note_off(note);
         }
         let key = fold(note);
         for v in self.voices.iter_mut().filter(|v| v.key == key) {
@@ -711,6 +739,12 @@ impl Engine {
         if let Some(m) = &mut self.megafm {
             m.render(out, 1.0 / (self.count.max(1) as f32).sqrt());
         }
+        if let Some(o) = &mut self.orchestra {
+            o.render(out, 1.0 / (self.count.max(1) as f32).sqrt());
+        }
+        if let Some(b) = &mut self.brass {
+            b.render(out, 1.0 / (self.count.max(1) as f32).sqrt());
+        }
         // squeezed only near the top
         let mut loud = 0.0f32;
         for s in out.iter_mut() {
@@ -769,7 +803,7 @@ impl Mellotron {
         let device = output()?;
         let config = device.default_output_config().ok()?;
         let (rate, channels) = (config.sample_rate().0 as f32, config.channels() as usize);
-        let engine = Arc::new(Mutex::new(Engine { sound: sound.to_string(), layers: Vec::new(), layer_ids: Vec::new(), count: sound.split(',').filter(|n| !n.is_empty()).count(), voices: Vec::new(), fm1: Parser::default(), keys: Parser::default(), player: "FM-1".to_string(), ring: Default::default(), rich: None, unleashed: None, bbd: None, megafm: None }));
+        let engine = Arc::new(Mutex::new(Engine { sound: sound.to_string(), layers: Vec::new(), layer_ids: Vec::new(), count: sound.split(',').filter(|n| !n.is_empty()).count(), voices: Vec::new(), fm1: Parser::default(), keys: Parser::default(), player: "FM-1".to_string(), ring: Default::default(), rich: None, unleashed: None, bbd: None, megafm: None, orchestra: None, brass: None }));
         let e = engine.clone();
         let names: Vec<String> = sound.split(',').filter(|n| !n.is_empty()).map(|n| n.to_string()).collect();
         std::thread::spawn(move || {
@@ -783,6 +817,10 @@ impl Mellotron {
                     e.lock().unwrap().bbd = Some(crate::bbd::Bbd::new(rate));
                 } else if name == crate::megafm::ID {
                     e.lock().unwrap().megafm = Some(crate::megafm::MegaFm::new(rate));
+                } else if name == crate::orchestra::ID {
+                    e.lock().unwrap().orchestra = crate::orchestra::Orchestra::new(rate as u32);
+                } else if name == crate::brass::ID {
+                    e.lock().unwrap().brass = crate::brass::Brass::new(rate as u32);
                 } else {
                     let s = strips(&name);
                     let mut en = e.lock().unwrap();
@@ -920,7 +958,7 @@ mod tests {
     #[test]
     fn bbd_plays_through_the_engine() {
         let _t = crate::bbd::tests::TURN.lock().unwrap_or_else(|e| e.into_inner());
-        let mut e = Engine { sound: "bbd".into(), layers: Vec::new(), layer_ids: Vec::new(), count: 1, voices: Vec::new(), fm1: Parser::default(), keys: Parser::default(), player: "FM-1".to_string(), ring: Default::default(), rich: None, unleashed: None, bbd: Some(crate::bbd::Bbd::new(48000.0)), megafm: None };
+        let mut e = Engine { sound: "bbd".into(), layers: Vec::new(), layer_ids: Vec::new(), count: 1, voices: Vec::new(), fm1: Parser::default(), keys: Parser::default(), player: "FM-1".to_string(), ring: Default::default(), rich: None, unleashed: None, bbd: Some(crate::bbd::Bbd::new(48000.0)), megafm: None, orchestra: None, brass: None };
         e.parse(&[0x90, 60, 100]);                       // the FM-1's key
         let mut out = vec![0.0f32; 24000];
         e.mix(&mut out, 48000.0);
@@ -935,7 +973,7 @@ mod tests {
 
     #[test]
     fn screen_sysex_between_notes_makes_no_notes() {
-        let mut e = Engine { sound: "flute".into(), layers: vec![strips("flute")], layer_ids: vec!["flute".into()], count: 1, voices: Vec::new(), fm1: Parser::default(), keys: Parser::default(), player: "FM-1".to_string(), ring: Default::default(), rich: None, unleashed: None, bbd: None, megafm: None };
+        let mut e = Engine { sound: "flute".into(), layers: vec![strips("flute")], layer_ids: vec!["flute".into()], count: 1, voices: Vec::new(), fm1: Parser::default(), keys: Parser::default(), player: "FM-1".to_string(), ring: Default::default(), rich: None, unleashed: None, bbd: None, megafm: None, orchestra: None, brass: None };
         // a note, then a screen message whose data looks like notes, then the note let go
         e.parse(&[0x90, 60, 100]);
         e.parse(&[0xf0, 0x7d, 0x46, 0x53, 0x01, 60, 0, 61, 100, 62]);
@@ -948,7 +986,7 @@ mod tests {
 
     #[test]
     fn a_keyboard_and_the_fm1_dont_mix_their_bytes() {
-        let mut e = Engine { sound: "flute".into(), layers: vec![strips("flute")], layer_ids: vec!["flute".into()], count: 1, voices: Vec::new(), fm1: Parser::default(), keys: Parser::default(), player: "FM-1".to_string(), ring: Default::default(), rich: None, unleashed: None, bbd: None, megafm: None };
+        let mut e = Engine { sound: "flute".into(), layers: vec![strips("flute")], layer_ids: vec!["flute".into()], count: 1, voices: Vec::new(), fm1: Parser::default(), keys: Parser::default(), player: "FM-1".to_string(), ring: Default::default(), rich: None, unleashed: None, bbd: None, megafm: None, orchestra: None, brass: None };
         e.parse_from(false, &[0xf0, 0x7d, 0x46]);     // the FM-1 is in the middle of a screen message
         e.parse_from(true, &[0x90, 64, 90]);         // a keyboard key
         e.parse_from(false, &[61, 100, 62, 0xf7]);   // the rest of the screen message: no notes
@@ -958,7 +996,7 @@ mod tests {
 
     #[test]
     fn a_chord_stays_clean() {
-        let mut e = Engine { sound: "strings".into(), layers: vec![strips("strings")], layer_ids: vec!["strings".into()], count: 1, voices: Vec::new(), fm1: Parser::default(), keys: Parser::default(), player: "FM-1".to_string(), ring: Default::default(), rich: None, unleashed: None, bbd: None, megafm: None };
+        let mut e = Engine { sound: "strings".into(), layers: vec![strips("strings")], layer_ids: vec!["strings".into()], count: 1, voices: Vec::new(), fm1: Parser::default(), keys: Parser::default(), player: "FM-1".to_string(), ring: Default::default(), rich: None, unleashed: None, bbd: None, megafm: None, orchestra: None, brass: None };
         e.parse(&[0x90, 48, 100, 0x90, 52, 100, 0x90, 55, 100, 0x90, 60, 100]);
         let mut out = vec![0.0f32; 48000];
         e.mix(&mut out, 48000.0);
@@ -1017,6 +1055,14 @@ pub fn usage() -> Vec<Usage> {
     let sounding = en.voices.len();
     let mut out = Vec::new();
     for id in en.sound.split(',').filter(|n| !n.is_empty()) {
+        if id == crate::brass::ID {
+            out.push(Usage { name: label_of(id), bytes: 0, how: "Rich's hi-res brass, layered, with eight knobs", short: "brass", sounding });
+            continue;
+        }
+        if id == crate::orchestra::ID {
+            out.push(Usage { name: label_of(id), bytes: 0, how: "Rich's hi-res instruments, layered into orchestral sections in a big hall", short: "orchestra", sounding });
+            continue;
+        }
         if id == crate::megafm::ID {
             out.push(Usage { name: label_of(id), bytes: 0, how: "a synth: the Sega Genesis chip's four-operator FM", short: "FM synth", sounding });
             continue;
