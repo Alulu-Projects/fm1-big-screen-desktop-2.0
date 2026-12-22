@@ -3919,6 +3919,7 @@ fn open(name: &str, shared: Arc<Mutex<Shared>>, played: Arc<Mutex<keys::Played>>
                     ctx.request_repaint();
                 }
                 if let Some(l) = knobs::lights(m) {
+                    keys::octave_lights(l.btns);   // OCT pressed on the FM-1 itself: keyboards follow
                     if l.btns & (1 << 12) != 0 {
                         s.play_lit = Some(Instant::now());
                     }

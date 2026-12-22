@@ -147,6 +147,95 @@ impl Filter {
     }
 }
 
+/// The FM-1's octave (its OCT- and OCT+), so a keyboard plays where the FM-1's own keys play: the app counts its own
+/// OCT clicks (knobs::press: every press from the app goes through it), and follows the FM-1's lights for a press on
+/// the FM-1 itself (lit OCT+: up, lit OCT-: down, neither: none; SLOOP lights them so). -3 ..= 3.
+pub static FM1_OCTAVE: std::sync::atomic::AtomicI8 = std::sync::atomic::AtomicI8::new(0);
+static OCT_HELD: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+static OCT_CLICKED: Mutex<Option<std::time::Instant>> = Mutex::new(None);
+
+/// OCT- (id 0) or OCT+ (id 1) pressed or let go from the app: an octave down or up, both held: back to none.
+pub fn octave_button(id: u8, down: bool) {
+    use std::sync::atomic::Ordering::Relaxed;
+    if id > 1 {
+        return;
+    }
+    if !down {
+        OCT_HELD.fetch_and(!(1 << id), Relaxed);
+        return;
+    }
+    let was = OCT_HELD.fetch_or(1 << id, Relaxed);
+    if was >> id & 1 == 1 {
+        return; // already down (one press sent to several FM-1s counts once)
+    }
+    let held = was | 1 << id;
+    *OCT_CLICKED.lock().unwrap() = Some(std::time::Instant::now());
+    let o = FM1_OCTAVE.load(Relaxed);
+    FM1_OCTAVE.store(if held == 3 { 0 } else if id == 0 { (o - 1).max(-3) } else { (o + 1).min(3) }, Relaxed);
+}
+
+/// The FM-1's OCT lights (Key Lights buttons: bit 0 OCT-, bit 1 OCT+): a press on the FM-1 itself. Not just after a
+/// click from the app (the lights come a moment later).
+pub fn octave_lights(btns: u16) {
+    use std::sync::atomic::Ordering::Relaxed;
+    if OCT_CLICKED.lock().unwrap().is_some_and(|t| t.elapsed() < std::time::Duration::from_millis(600)) {
+        return;
+    }
+    let (dn, up, o) = (btns & 1 != 0, btns & 2 != 0, FM1_OCTAVE.load(Relaxed));
+    let n = if !dn && !up { 0 } else if up && o <= 0 { 1 } else if dn && o >= 0 { -1 } else { o };
+    FM1_OCTAVE.store(n, Relaxed);
+}
+
+/// Moves a keyboard's notes by the FM-1's octave; a note lets go where it was played, even if OCT moved meanwhile.
+struct Shift {
+    status: u8,
+    note: Option<u8>,
+    held: [i8; 128],
+}
+
+impl Default for Shift {
+    fn default() -> Shift {
+        Shift { status: 0, note: None, held: [0; 128] }
+    }
+}
+
+impl Shift {
+    fn apply(&mut self, m: &[u8], octave: i8) -> Vec<u8> {
+        let mut out = Vec::with_capacity(m.len());
+        for &b in m {
+            if b >= 0xF8 {
+                out.push(b);
+                continue;
+            }
+            if b >= 0x80 {
+                self.status = if b < 0xF0 { b } else { 0 };
+                self.note = None;
+                out.push(b);
+                continue;
+            }
+            let kind = self.status & 0xF0;
+            if !matches!(kind, 0x80 | 0x90) {
+                out.push(b);
+                continue;
+            }
+            match self.note.take() {
+                None => self.note = Some(b),
+                Some(n) => {
+                    let o = if kind == 0x90 && b > 0 {
+                        self.held[n as usize] = octave;
+                        octave
+                    } else {
+                        self.held[n as usize]
+                    };
+                    out.push((n as i32 + 12 * o as i32).clamp(0, 127) as u8);
+                    out.push(b);
+                }
+            }
+        }
+        out
+    }
+}
+
 /// Ports that can play the FM-1: everything but the FM-1 itself.
 pub fn sources() -> Vec<String> {
     let Ok(input) = MidiInput::new(APP_NAME) else { return vec![] };
@@ -254,7 +343,7 @@ impl Keys {
             crate::controls::opened(name);
         }
         let show = ctx.clone();
-        let (mut filter, mut parser) = (Filter::default(), Parser::default());
+        let (mut filter, mut parser, mut shift) = (Filter::default(), Parser::default(), Shift::default());
         // its name for the spyglass ("Keystation 49 MK3 (USB MIDI)" -> "Keystation 49 MK3")
         let keyboard = name.split(" (").next().unwrap_or(name).to_string();
         let port_name = name.to_string();
@@ -285,6 +374,8 @@ impl Keys {
                     let own = own.filter(|&c| c != APP_SOUND);
                     let ch = own.unwrap_or(channel);
                     let pass = filter.pass(bytes, ch);
+                    // (where the FM-1's own keys play: its OCT- / OCT+; not for a keyboard playing an app sound)
+                    let pass = if app_only { pass } else { shift.apply(&pass, FM1_OCTAVE.load(std::sync::atomic::Ordering::Relaxed)) };
                     if pass.is_empty() {
                         return;
                     }
@@ -364,6 +455,40 @@ mod tests {
         assert_eq!(f.pass(&[0x9C, 60, 100], 3), vec![0x92, 60, 100]); // ChoralRoot's MIDI Keys on 3
         assert_eq!(f.pass(&[0x9C, 60, 100], 0), vec![0x9C, 60, 100]);
         assert_eq!(f.pass(&[0xF0, 0x7D, 0xF8, 1, 2, 0xF7, 0x8C, 60, 0], 1), vec![0xF8, 0x80, 60, 0]);
+    }
+
+    #[test]
+    fn notes_follow_the_fm1s_octave_and_let_go_where_they_were_played() {
+        let mut s = super::Shift::default();
+        assert_eq!(s.apply(&[0x90, 60, 100], 1), vec![0x90, 72, 100]);
+        assert_eq!(s.apply(&[0x90, 64, 90, 67, 90], -1), vec![0x90, 52, 90, 55, 90]); // running status
+        assert_eq!(s.apply(&[0x80, 60, 0], 0), vec![0x80, 72, 0]); // OCT moved while it was held
+        assert_eq!(s.apply(&[0x90, 64, 0], 2), vec![0x90, 52, 0]); // note on, velocity 0: a let-go
+        assert_eq!(s.apply(&[0xB0, 64, 127, 0xF8], 3), vec![0xB0, 64, 127, 0xF8]); // the pedal and the clock as they are
+        assert_eq!(s.apply(&[0x90, 120, 80], 3), vec![0x90, 127, 80]);
+    }
+
+    #[test]
+    fn octave_counts_clicks_and_follows_the_lights() {
+        use std::sync::atomic::Ordering::Relaxed;
+        super::FM1_OCTAVE.store(0, Relaxed);
+        *super::OCT_CLICKED.lock().unwrap() = None;
+        super::octave_lights(2);
+        assert_eq!(super::FM1_OCTAVE.load(Relaxed), 1); // OCT+ lit on the FM-1
+        super::octave_lights(0);
+        assert_eq!(super::FM1_OCTAVE.load(Relaxed), 0);
+        for _ in 0..4 {
+            super::octave_button(1, true);
+            super::octave_button(1, false);
+        }
+        assert_eq!(super::FM1_OCTAVE.load(Relaxed), 3); // as far as SLOOP goes
+        super::octave_lights(2);
+        assert_eq!(super::FM1_OCTAVE.load(Relaxed), 3); // the light agrees
+        super::octave_button(0, true);
+        super::octave_button(1, true);
+        assert_eq!(super::FM1_OCTAVE.load(Relaxed), 0); // both: back to none
+        super::octave_button(0, false);
+        super::octave_button(1, false);
     }
 
     #[test]

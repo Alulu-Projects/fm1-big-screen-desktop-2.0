@@ -50,6 +50,10 @@ On the other end, my app catches the screen and makes it readable: as big as you
 high-contrast colours if you want, with the spyglass for notes and chords beside it. FM-1 Big Screen runs on Mac, Windows,
 Linux and Android, and iPhone and iPad are coming.
 
+### New in 1.3.74: your keyboard follows the FM-1's OCT buttons
+
+Press **OCT-** or **OCT+** (on the FM-1, or on the app's Lights strip) and the keyboard plugged into this computer (a Keystation, say) moves by the same octave, the way the FM-1's own keys do. Both together: back to normal. A note you're holding lets go where it was played, even if you change the octave meanwhile. A keyboard set to play an app sound isn't moved. Clicks in the app are counted exactly; a press on the FM-1 itself is followed by its lights (one octave up or down).
+
 ### New in 1.3.73: Floyd, a tape echo (a Merry Christmas gift)
 
 **Floyd** (the **Floyd** button in the bar), a 1960s British tape echo inspired by the WEM Copicat (Charlie Watkins's machine) and by Knightcat, the tape echo plugin by Jonathan Knightsnare. Floyd is our own code, written from how the machine works. A loop of tape runs past three playback heads, **S**, **M** and **L** (short, medium and long): each head you turn on is an echo. **Swell** sends the heads back round, darker each time, until the tape sings by itself (it never runs away). **Speed** runs the tape from half to double (the pitch slides while it moves), **Wear** adds wow, flutter and hiss, then **Echo** and **Level**. **Heads** shows the controls. Any firmware: it plays the FM-1's USB sound on this computer. Tip: hear only this computer. Merry Christmas, and happy holidays!

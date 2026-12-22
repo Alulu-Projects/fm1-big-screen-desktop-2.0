@@ -61,6 +61,7 @@ pub fn turn(e: u8, clicks: i32) -> [u8; 8] {
 
 /// Press (`down`) or let go of button or key `id` (0..13 buttons, 14..40 keys).
 pub fn press(id: u8, down: bool) -> [u8; 8] {
+    crate::keys::octave_button(id, down); // (OCT-, OCT+: keyboards follow the FM-1's octave)
     [0xF0, 0x7D, b'F', b'S', 7, id.min(40), down as u8, 0xF7]
 }
 
