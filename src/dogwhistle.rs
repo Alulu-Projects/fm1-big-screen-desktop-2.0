@@ -5,6 +5,9 @@
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use std::time::{Duration, Instant};
 
+/// Off for now (user, 2026-12-21: to look at later): hidden from the app.
+pub const ENABLED: bool = false;
+
 pub const AUTO_OFF: Duration = Duration::from_secs(30);
 
 pub struct Whistle {

@@ -50,11 +50,11 @@ On the other end, my app catches the screen and makes it readable: as big as you
 high-contrast colours if you want, with the spyglass for notes and chords beside it. FM-1 Big Screen runs on Mac, Windows,
 Linux and Android, and iPhone and iPad are coming.
 
-### New in 1.3.70: the BBD Resonator, and a Dog Whistle
+### New in 1.3.71: the BBD Resonator
 
-**BBD Resonator** (in the **Sound** menu, built in, nothing to download), inspired by the Morphor ECHON 6: six voices, each an exciter (a burst of noise, a saw or a pulse) ringing a bucket-brigade delay line, darkened and gently driven the way BBD chips are, so it rings like a string, a pipe or a struck bar. Five settings: **Pluck**, **Airy Flute**, **Bowed Strings**, **Struck Bar** and **Dark Drone**. The FM-1's keys and your keyboard play it, out of this computer's sound, with any firmware.
+**BBD Resonator** (in the **Sound** menu, built in, nothing to download), inspired by the Morphor ECHON 6: six voices, each an exciter (a burst of noise, a saw or a pulse) ringing a bucket-brigade delay line, darkened and gently driven the way BBD chips are, so it rings like a string, a pipe or a struck bar. Five settings: **Pluck**, **Airy Flute**, **Bowed Strings**, **Struck Bar** and **Dark Drone**. The FM-1's keys and your keyboard play it, out of this computer's sound, with any firmware. A **BBD** button appears beside the track buttons.
 
-**Dog Whistle** (🐕 in the bar): a high warbling whistle (21 to 22.5 kHz) that dogs hear and most grown-ups don't. Click to start, again to stop; it stops by itself after 30 seconds. Not every speaker plays that high, and not every dog barks.
+**A keyboard set to play this computer's sound** goes back to the FM-1 when no sound from this computer is picked (before, it played nothing).
 
 ### New in 1.3.69: a Sampler, a truer Leslie, keys that follow the track
 

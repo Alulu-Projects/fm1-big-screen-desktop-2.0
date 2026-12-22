@@ -18,10 +18,12 @@ mod debugui;
 mod double;
 mod shimmer;
 mod leslie;
+mod melancholy;
 mod sampler;
 mod unleash;
 mod dogwhistle;
 mod bbd;
+mod megafm;
 mod fm1base;
 mod glass;
 mod glyphs;
@@ -602,6 +604,9 @@ struct App {
     shimmer_view: bool,
     /// Leslie (leslie.rs): the FM-1's sound through a spinning speaker, while kept.
     leslie: Option<leslie::Leslie>,
+    /// Melancholy (melancholy.rs): the FM-1's sound made wistful, while kept.
+    melancholy: Option<melancholy::Melancholy>,
+    melancholy_view: bool,
     /// Leslie on: the bottom bar's room shows its switch and sliders (else the buttons).
     leslie_view: bool,
     /// Sampler (sampler.rs): 16 pads, steps, its own window.
@@ -795,6 +800,8 @@ impl App {
             shimmer: None,
             shimmer_view: false,
             leslie: None,
+            melancholy: None,
+            melancholy_view: false,
             leslie_view: false,
             sampler_open: false,
             sampler_ui: sampler::SamplerUi::default(),
@@ -835,6 +842,11 @@ impl App {
                 let v: Vec<u32> = saved["leslie_sliders"].as_array().map(|a| a.iter().filter_map(|x| x.as_u64().map(|x| x as u32)).collect()).unwrap_or_default();
                 let v = if v.len() == 3 { v } else { leslie::DEFAULTS.to_vec() };
                 for (s, x) in [&leslie::DRIVE, &leslie::LEVEL, &leslie::WIDTH].iter().zip(v) {
+                    s.store(x, std::sync::atomic::Ordering::Relaxed);
+                }
+                let v: Vec<u32> = saved["melancholy_sliders"].as_array().map(|a| a.iter().filter_map(|x| x.as_u64().map(|x| x as u32)).collect()).unwrap_or_default();
+                let v = if v.len() == 5 { v } else { melancholy::DEFAULTS.to_vec() };
+                for (s, x) in [&melancholy::NOSTALGIA, &melancholy::FRAGILE, &melancholy::DISTANCE, &melancholy::MEMORY, &melancholy::LEVEL].iter().zip(v) {
                     s.store(x, std::sync::atomic::Ordering::Relaxed);
                 }
                 leslie::FAST.store(saved["leslie_fast"].as_bool().unwrap_or(false), std::sync::atomic::Ordering::Relaxed);
@@ -992,7 +1004,7 @@ impl App {
     fn store(&self) {
         let Some(path) = settings_path() else { return };
         let _ = std::fs::create_dir_all(path.parent().unwrap());
-        let mut s = json!({ "look": self.look.key(), "screen_bright": self.screen_bright, "match_fm1": self.match_fm1, "keys": self.keys_choice, "all_keys": self.all_keys, "keys_channel": self.keys_channel, "kb_channel": keys::KB_CHANNEL.lock().unwrap().clone(), "minilab_declined": self.minilab_declined, "spyglass": self.glass_on, "mirror": self.mirror_on, "smooth": self.smooth_on, "spyglass_float": self.glass_float, "mellotron": self.mellotron_sound, "fm1_with_mellotron": self.fm1_with_mellotron, "sweeten": self.sweeten, "knobs": self.knobs_on, "lights": self.lights_on && !self.lights_auto, "keyboard_controls": controls::remembered(), "last_played": *keys::LAST_PLAYED.lock().unwrap(), "flavor": lookout::TUNING.load(std::sync::atomic::Ordering::Relaxed), "a4": lookout::A4.load(std::sync::atomic::Ordering::Relaxed), "rich_pick": *rich::PICK.lock().unwrap(), "last_firmware": self.last_firmware, "side_by_side": self.side_by_side, "unit_looks": self.unit_looks.iter().map(|(k, l)| (k.clone(), json!({ "color": l.color, "border": l.border, "name": l.name }))).collect::<serde_json::Map<String, serde_json::Value>>(), "fm1_port": self.port, "locked": self.locked, "language": i18n::choice(), "voice": self.sh_speak, "speak": self.speaker.on, "voice_level": voicefx::LEVEL.load(std::sync::atomic::Ordering::Relaxed), "double_sliders": [double::DELAY.load(std::sync::atomic::Ordering::Relaxed), double::DRIFT.load(std::sync::atomic::Ordering::Relaxed), double::LEVEL.load(std::sync::atomic::Ordering::Relaxed), double::WIDTH.load(std::sync::atomic::Ordering::Relaxed)], "shimmer_sliders": [shimmer::SPACE.load(std::sync::atomic::Ordering::Relaxed), shimmer::SHIMMER.load(std::sync::atomic::Ordering::Relaxed), shimmer::ECHO.load(std::sync::atomic::Ordering::Relaxed), shimmer::LEVEL.load(std::sync::atomic::Ordering::Relaxed)], "leslie_sliders": [leslie::DRIVE.load(std::sync::atomic::Ordering::Relaxed), leslie::LEVEL.load(std::sync::atomic::Ordering::Relaxed), leslie::WIDTH.load(std::sync::atomic::Ordering::Relaxed)], "leslie_fast": leslie::FAST.load(std::sync::atomic::Ordering::Relaxed) });
+        let mut s = json!({ "look": self.look.key(), "screen_bright": self.screen_bright, "match_fm1": self.match_fm1, "keys": self.keys_choice, "all_keys": self.all_keys, "keys_channel": self.keys_channel, "kb_channel": keys::KB_CHANNEL.lock().unwrap().clone(), "minilab_declined": self.minilab_declined, "spyglass": self.glass_on, "mirror": self.mirror_on, "smooth": self.smooth_on, "spyglass_float": self.glass_float, "mellotron": self.mellotron_sound, "fm1_with_mellotron": self.fm1_with_mellotron, "sweeten": self.sweeten, "knobs": self.knobs_on, "lights": self.lights_on && !self.lights_auto, "keyboard_controls": controls::remembered(), "last_played": *keys::LAST_PLAYED.lock().unwrap(), "flavor": lookout::TUNING.load(std::sync::atomic::Ordering::Relaxed), "a4": lookout::A4.load(std::sync::atomic::Ordering::Relaxed), "rich_pick": *rich::PICK.lock().unwrap(), "last_firmware": self.last_firmware, "side_by_side": self.side_by_side, "unit_looks": self.unit_looks.iter().map(|(k, l)| (k.clone(), json!({ "color": l.color, "border": l.border, "name": l.name }))).collect::<serde_json::Map<String, serde_json::Value>>(), "fm1_port": self.port, "locked": self.locked, "language": i18n::choice(), "voice": self.sh_speak, "speak": self.speaker.on, "voice_level": voicefx::LEVEL.load(std::sync::atomic::Ordering::Relaxed), "double_sliders": [double::DELAY.load(std::sync::atomic::Ordering::Relaxed), double::DRIFT.load(std::sync::atomic::Ordering::Relaxed), double::LEVEL.load(std::sync::atomic::Ordering::Relaxed), double::WIDTH.load(std::sync::atomic::Ordering::Relaxed)], "shimmer_sliders": [shimmer::SPACE.load(std::sync::atomic::Ordering::Relaxed), shimmer::SHIMMER.load(std::sync::atomic::Ordering::Relaxed), shimmer::ECHO.load(std::sync::atomic::Ordering::Relaxed), shimmer::LEVEL.load(std::sync::atomic::Ordering::Relaxed)], "leslie_sliders": [leslie::DRIVE.load(std::sync::atomic::Ordering::Relaxed), leslie::LEVEL.load(std::sync::atomic::Ordering::Relaxed), leslie::WIDTH.load(std::sync::atomic::Ordering::Relaxed)], "leslie_fast": leslie::FAST.load(std::sync::atomic::Ordering::Relaxed), "melancholy_sliders": ([&melancholy::NOSTALGIA, &melancholy::FRAGILE, &melancholy::DISTANCE, &melancholy::MEMORY, &melancholy::LEVEL].map(|a| a.load(std::sync::atomic::Ordering::Relaxed))) });
         #[cfg(feature = "debugger")]
         {
             s["debugger_dark"] = json!(debugui::is_dark());
@@ -1313,6 +1325,53 @@ impl App {
         });
     }
 
+    fn melancholy_sliders(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal_top(|ui| {
+            ui.vertical(|ui| {
+                if ui.add_sized([140.0, 32.0], egui::Button::new(tr("Melancholy off")).wrap_mode(egui::TextWrapMode::Extend)).clicked() {
+                    self.toggle_melancholy();
+                }
+                if ui.add_sized([140.0, 32.0], egui::Button::new(tr("Buttons")).wrap_mode(egui::TextWrapMode::Extend)).on_hover_text(tr("The bar's buttons (Sliders there brings these back)")).clicked() {
+                    self.melancholy_view = false;
+                }
+            });
+            ui.vertical(|ui| {
+                ui.label(egui::RichText::new(tr("Best: hear only this computer")).color(Color32::from_rgb(255, 200, 90)))
+                    .on_hover_text(tr("Melancholy changes the sound itself. The FM-1's own output plays it plain at the same time: listen through this computer's speakers or headphones, with the FM-1's own output turned off."));
+                ui.spacing_mut().slider_width = 50.0;
+                let mut changed = false;
+                let mut slide = |ui: &mut egui::Ui, a: &std::sync::atomic::AtomicU32, range: std::ops::RangeInclusive<f32>, name: &str, tip: &str| {
+                    let mut v = a.load(std::sync::atomic::Ordering::Relaxed) as f32;
+                    let r = ui.add(egui::Slider::new(&mut v, range).text(name).suffix("%").max_decimals(0)).on_hover_text(tip);
+                    if r.changed() {
+                        a.store(v.round() as u32, std::sync::atomic::Ordering::Relaxed);
+                    }
+                    changed |= r.drag_stopped() || (r.changed() && !r.dragged());
+                };
+                ui.horizontal(|ui| {
+                    slide(ui, &melancholy::NOSTALGIA, 0.0..=100.0, tr("Nostalgia"), tr("An old tape machine: the pitch wavers slowly, the top is rolled off, warm"));
+                    slide(ui, &melancholy::FRAGILE, 0.0..=100.0, tr("Fragile"), tr("The sound can't hold steady: its pitch wanders and it fades a little now and then, like worn tape"));
+                });
+                ui.horizontal(|ui| {
+                    slide(ui, &melancholy::DISTANCE, 0.0..=100.0, tr("Distance"), tr("Far away: a dark room around it, the sound further back"));
+                    slide(ui, &melancholy::MEMORY, 0.0..=100.0, tr("Memory"), tr("An old record: hiss and the odd crackle"));
+                });
+                ui.horizontal(|ui| {
+                    slide(ui, &melancholy::LEVEL, 0.0..=150.0, tr("Level"), tr("How loud Melancholy is"));
+                });
+                if ui.button(tr("Reset")).on_hover_text(tr("The Melancholy sliders back to where they start")).clicked() {
+                    for (s, x) in [&melancholy::NOSTALGIA, &melancholy::FRAGILE, &melancholy::DISTANCE, &melancholy::MEMORY, &melancholy::LEVEL].iter().zip(melancholy::DEFAULTS) {
+                        s.store(x, std::sync::atomic::Ordering::Relaxed);
+                    }
+                    changed = true;
+                }
+                if changed {
+                    self.store();
+                }
+            });
+        });
+    }
+
     /// The spyglass follows every source: all MIDI inputs, and (while no MIDI notes come) the notes heard in the FM-1's
     /// sound, so a firmware's own sequencer shows too, whatever it sends.
     fn spyglass_sources(&mut self, ctx: &egui::Context) {
@@ -1493,6 +1552,25 @@ impl App {
                     self.shimmer_view = true;
                     self.double_view = false;
                     self.sh_say(tr("Shimmer on: the FM-1 in a big, glowing space").into(), "Shimmer on");
+                }
+                Err(why) => self.sh_say(tr(why).into(), why),
+            }
+        }
+    }
+
+    /// Melancholy (melancholy.rs) on or off: the button.
+    fn toggle_melancholy(&mut self) {
+        if self.melancholy.take().is_some() {
+            self.sh_say(tr("Melancholy off").into(), "Melancholy off");
+        } else {
+            match melancholy::Melancholy::start() {
+                Ok(m) => {
+                    self.melancholy = Some(m);
+                    self.melancholy_view = true;
+                    self.double_view = false;
+                    self.shimmer_view = false;
+                    self.leslie_view = false;
+                    self.sh_say(tr("Melancholy on: the FM-1, wistful").into(), "Melancholy on");
                 }
                 Err(why) => self.sh_say(tr(why).into(), why),
             }
@@ -2939,6 +3017,19 @@ impl App {
                         });
                     }
                 }
+                if megafm::ENABLED && installed.iter().any(|i| i == megafm::ID) {
+                    ui.separator();
+                    ui.label(egui::RichText::new(tr("MegaFM (inspired by the Twisted Electrons MEGAfm)")).strong().color(Color32::from_rgb(90, 200, 255)))
+                        .on_hover_text(tr("The Sega Genesis sound: four FM operators, the console chip's 8 ways to wire them, 12 voices and its gritty 9-bit output. Built in, nothing to download."));
+                    check(ui, megafm::ID);
+                    if picked.iter().any(|p| p == megafm::ID) {
+                        let mut k = megafm::PATCH.load(std::sync::atomic::Ordering::Relaxed);
+                        for (i, pr) in megafm::PATCHES.iter().enumerate() {
+                            ui.selectable_value(&mut k, i as u8, pr.name);
+                        }
+                        megafm::PATCH.store(k, std::sync::atomic::Ordering::Relaxed);
+                    }
+                }
                 if installed.iter().any(|i| i == bbd::ID) {
                     ui.separator();
                     ui.label(egui::RichText::new(tr("BBD Resonator (inspired by the Morphor ECHON 6)")).strong().color(Color32::from_rgb(255, 210, 31)))
@@ -3081,12 +3172,23 @@ impl App {
                 self.double_view = false;
                 self.shimmer_view = false;
             }
+            if melancholy::ENABLED && ui.selectable_label(self.melancholy.is_some(), tr("Melancholy"))
+                .on_hover_text(tr("Melancholy: the FM-1's sound made wistful, inspired by the FRAKnoise Melancholytron. Four feelings to turn: Nostalgia (an old tape machine), Fragile (it can't hold steady), Distance (far away) and Memory (an old record's hiss and crackle). Any firmware: it plays on this computer's sound."))
+                .clicked() {
+                self.toggle_melancholy();
+            }
+            if melancholy::ENABLED && self.melancholy.is_some() && ui.button(tr("Feelings")).on_hover_text(tr("Melancholy's sliders: Nostalgia, Fragile, Distance, Memory, Level")).clicked() {
+                self.melancholy_view = true;
+                self.double_view = false;
+                self.shimmer_view = false;
+                self.leslie_view = false;
+            }
             if self.whistle.as_ref().is_some_and(|w| w.since.elapsed() >= dogwhistle::AUTO_OFF) {
                 self.whistle = None;   // (off by itself after 30 s: the dogs' ears and the tweeters)
             }
             let whistling = self.whistle.is_some();
             let wl = if whistling { format!("🐕 {} {}", tr("Dog Whistle: on"), dogwhistle::AUTO_OFF.as_secs().saturating_sub(self.whistle.as_ref().map_or(0, |w| w.since.elapsed().as_secs()))) } else { format!("🐕 {}", tr("Dog Whistle")) };
-            if ui.selectable_label(whistling, wl)
+            if dogwhistle::ENABLED && ui.selectable_label(whistling, wl)
                 .on_hover_text(tr("Dog Whistle: a high whistle (21 to 22.5 kHz) dogs hear and most grown-ups don't, out of this computer's sound. Click to start, again to stop; it stops by itself after 30 s. Not every speaker plays that high, and not every dog barks."))
                 .clicked() {
                 self.whistle = if whistling { None } else {
@@ -3709,7 +3811,7 @@ impl App {
 
     /// The spyglass's top line: the Mellotron's or a tuning's when on, else the FM-1's sound; "+ Double" when on.
     fn glass_sound(&self, shared: &Mutex<Shared>) -> Option<String> {
-        lookout::header(mellotron::label().or_else(lookout::label).or_else(|| shared.lock().unwrap().sound.clone().map(|s| format!("FM-1 \u{00B7} {s}"))).map(|s| if double::is_on() { format!("{s} + Double") } else { s }).map(|s| if shimmer::is_on() { format!("{s} + Shimmer") } else { s }).map(|s| if leslie::is_on() { format!("{s} + Leslie") } else { s }))
+        lookout::header(mellotron::label().or_else(lookout::label).or_else(|| shared.lock().unwrap().sound.clone().map(|s| format!("FM-1 \u{00B7} {s}"))).map(|s| if double::is_on() { format!("{s} + Double") } else { s }).map(|s| if shimmer::is_on() { format!("{s} + Shimmer") } else { s }).map(|s| if leslie::is_on() { format!("{s} + Leslie") } else { s }).map(|s| if melancholy::is_on() { format!("{s} + Melancholy") } else { s }))
     }
 
     /// The spyglass over the screen area: the first time in the room beside the FM-1's (square,
@@ -3818,7 +3920,7 @@ fn float_ui(ctx: &egui::Context, float: &Mutex<Float>, played: &Mutex<keys::Play
         f.at = at;
         f.dirty = true;
     }
-    let sound = lookout::header(mellotron::label().or_else(lookout::label).or_else(|| shared.lock().unwrap().sound.clone().map(|s| format!("FM-1 \u{00B7} {s}"))).map(|s| if double::is_on() { format!("{s} + Double") } else { s }).map(|s| if shimmer::is_on() { format!("{s} + Shimmer") } else { s }).map(|s| if leslie::is_on() { format!("{s} + Leslie") } else { s }));
+    let sound = lookout::header(mellotron::label().or_else(lookout::label).or_else(|| shared.lock().unwrap().sound.clone().map(|s| format!("FM-1 \u{00B7} {s}"))).map(|s| if double::is_on() { format!("{s} + Double") } else { s }).map(|s| if shimmer::is_on() { format!("{s} + Shimmer") } else { s }).map(|s| if leslie::is_on() { format!("{s} + Leslie") } else { s }).map(|s| if melancholy::is_on() { format!("{s} + Melancholy") } else { s }));
     egui::CentralPanel::default().frame(egui::Frame::NONE).show(ctx, |ui| {
         let area = ui.max_rect();
         let (c, d) = (area.center(), f.size);
@@ -4088,6 +4190,10 @@ impl eframe::App for App {
             egui::TopBottomPanel::bottom("buttons").exact_height(self.bar_h).show_separator_line(false)
                 .frame(egui::Frame::new().fill(Color32::from_gray(28)).inner_margin(egui::Margin::same(10)))
                 .show(ctx, |ui| self.leslie_sliders(ui));
+        } else if self.melancholy.is_some() && self.melancholy_view && self.bar_h > 0.0 && !showing_help {
+            egui::TopBottomPanel::bottom("buttons").exact_height(self.bar_h).show_separator_line(false)
+                .frame(egui::Frame::new().fill(Color32::from_gray(28)).inner_margin(egui::Margin::same(10)))
+                .show(ctx, |ui| self.melancholy_sliders(ui));
         } else {
             // the bar: always on (it used to hide after a few seconds; then the screen's level slider and a Buttons button
             // sat in its dark room)
@@ -4216,6 +4322,10 @@ impl eframe::App for App {
                     let left = Rect::from_min_max(area.min, egui::pos2(r.left(), area.bottom()));
                     let right = Rect::from_min_max(egui::pos2(r.right(), area.top()), area.max);
                     *controls::APP_SOUND_NAME.lock().unwrap() = if self.mellotron_sound.is_empty() { String::new() } else { mellotron::label_of(&self.mellotron_sound) };
+                    if self.mellotron_sound.is_empty() {
+                        // no sound from this computer any more: a keyboard set to play it goes back to the FM-1 (it played nothing)
+                        keys::KB_CHANNEL.lock().unwrap().retain(|_, c| *c != keys::APP_SOUND);
+                    }
                     for a in controls::ui(ui, left, right) {
                         if let controls::Ask::Track(port, c) = a {
                             match c { Some(c) => { keys::KB_CHANNEL.lock().unwrap().insert(port, c); } None => { keys::KB_CHANNEL.lock().unwrap().remove(&port); } }
