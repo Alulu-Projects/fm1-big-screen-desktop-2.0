@@ -3137,6 +3137,7 @@ impl App {
                 trf("Sound: {} sounds", &[&picked.len()])
             };
             let mut toggles: Vec<(String, bool)> = Vec::new();
+            let mut pick_orchestra = false;   // a Studio Orchestra section clicked while the orchestra is off
             let mut only_fm1 = false;
             let (mut hear_fm1, mut sweeten_now, mut more) = (self.fm1_with_mellotron, self.sweeten, false);
             let mut new_pick = *rich::PICK.lock().unwrap();
@@ -3214,12 +3215,14 @@ impl App {
                     ui.label(egui::RichText::new(tr("Studio Orchestra (inspired by Spitfire Audio's Abbey Road One)")).strong().color(Color32::from_rgb(230, 190, 120)))
                         .on_hover_text(tr("A film orchestra in a big scoring hall: each section layers several hi-res Rich instruments, spread like real players, the low notes doubled by the basses. Needs Rich (Get sounds)."));
                     check(ui, orchestra::ID);
-                    if picked.iter().any(|p| p == orchestra::ID) {
-                        let mut k = orchestra::SECTION.load(std::sync::atomic::Ordering::Relaxed);
-                        for (i, sec) in orchestra::SECTIONS.iter().enumerate() {
-                            ui.selectable_value(&mut k, i as u8, sec.name);
+                    // the sections always show: clicking one plays it (the orchestra comes on with it)
+                    let on = picked.iter().any(|p| p == orchestra::ID);
+                    let now = orchestra::SECTION.load(std::sync::atomic::Ordering::Relaxed);
+                    for (i, sec) in orchestra::SECTIONS.iter().enumerate() {
+                        if ui.selectable_label(on && now == i as u8, format!("    {}", tr(sec.name))).clicked() {
+                            orchestra::SECTION.store(i as u8, std::sync::atomic::Ordering::Relaxed);
+                            pick_orchestra |= !on;
                         }
-                        orchestra::SECTION.store(k, std::sync::atomic::Ordering::Relaxed);
                     }
                 }
                 if megafm::ENABLED && installed.iter().any(|i| i == megafm::ID) {
@@ -3286,6 +3289,9 @@ impl App {
             }).response.on_hover_text(tr("What you hear: the FM-1 alone, or one or several sounds from this computer as you play"));
             if only_fm1 {
                 self.set_mellotron(String::new());
+            }
+            if pick_orchestra {
+                toggles.push((orchestra::ID.to_string(), true));
             }
             for (id, on) in toggles {
                 self.toggle_sound(&id, on);

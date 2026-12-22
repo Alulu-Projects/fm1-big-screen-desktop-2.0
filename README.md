@@ -50,11 +50,11 @@ On the other end, my app catches the screen and makes it readable: as big as you
 high-contrast colours if you want, with the spyglass for notes and chords beside it. FM-1 Big Screen runs on Mac, Windows,
 Linux and Android, and iPhone and iPad are coming.
 
-### New in 1.3.72: Studio, Studio Orchestra and Studio Brass
+### New in 1.3.72: Studio, Studio Orchestra (with Eleanor Rigby Strings) and Studio Brass
 
 **Studio** (the **Studio** button in the bar), inspired by the Waves Abbey Road Collection: the FM-1's sound through a 1960s London studio, with any firmware. **Tape** (warm tube tape: fuller lows, a softer top), **Compress** (a slow tube compressor that evens out loud and quiet notes), **Chamber** (a bright stone echo room), **Echo** (a tape echo blooming into the room) and **Level**. **Desk** shows the sliders. Tip: hear only this computer.
 
-**Studio Orchestra** (in the **Sound** menu), inspired by Spitfire Audio's Abbey Road One: the free hi-res **Rich** instruments (GeneralUser GS) layered into a film orchestra in a big hall. Five sections: **Full Orchestra**, **Strings**, **Brass**, **Woodwinds** and **Choir**. Needs Rich (**Get sounds**).
+**Studio Orchestra** (in the **Sound** menu), inspired by Spitfire Audio's Abbey Road One: the free hi-res **Rich** instruments (GeneralUser GS) layered into a film orchestra in a big hall. Six sections: **Full Orchestra**, **Strings**, **Brass**, **Woodwinds**, **Choir** and **Eleanor Rigby Strings** (the 1966 close-miked string octet: four violins, two violas and two cellos, solo instruments with almost no room, so every bow stroke bites). The sections always show in the Sound menu; clicking one turns the orchestra on. Needs Rich (**Get sounds**).
 
 **Studio Brass** (in the **Sound** menu), inspired by Arturia's Abbey Road Brass: Rich's trumpets, trombones, French horns and brass section, layered. **Brass knobs** opens a panel with eight knobs (**Brightness**, **Timbre**, **Time**, **Movement**, **Chorus Mix**, **Phaser Mix**, **Delay Volume**, **Reverb Volume**) and a master **Bass**, **Mid**, **Treble** and level. Drag a knob up or right; double-click puts it back. Needs Rich.
 

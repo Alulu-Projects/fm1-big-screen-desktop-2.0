@@ -29,12 +29,15 @@ pub struct Section {
     pub hall: f32,
 }
 
-pub const SECTIONS: [Section; 5] = [
+pub const SECTIONS: [Section; 6] = [
     Section { name: "Full Orchestra", hall: 0.45, layers: &[l(48, 0.75, 0, 128), l(49, 0.55, 0, 128), l(60, 0.45, 0, 128), l(43, 0.6, -1, 60), l(71, 0.25, 1, 128)] },
     Section { name: "Strings", hall: 0.4, layers: &[l(48, 0.8, 0, 128), l(49, 0.6, 0, 128), l(40, 0.3, 0, 128), l(43, 0.6, -1, 55)] },
     Section { name: "Brass", hall: 0.35, layers: &[l(61, 0.7, 0, 128), l(60, 0.6, 0, 128), l(57, 0.45, 0, 72), l(58, 0.5, -1, 55)] },
     Section { name: "Woodwinds", hall: 0.3, layers: &[l(73, 0.6, 0, 128), l(71, 0.55, 0, 128), l(68, 0.45, 0, 128), l(70, 0.5, -1, 60)] },
     Section { name: "Choir", hall: 0.5, layers: &[l(52, 0.8, 0, 128), l(53, 0.5, 0, 128), l(91, 0.25, 0, 128)] },
+    // the 1966 Studio Two string octet (four violins, two violas, two cellos), miked very close: solo instruments, not
+    // a section, almost no room, so every bow stroke bites
+    Section { name: "Eleanor Rigby Strings", hall: 0.06, layers: &[l(40, 0.5, 0, 128), l(40, 0.4, 0, 128), l(41, 0.44, 0, 76), l(42, 0.53, -1, 62), l(42, 0.37, 0, 60)] },
 ];
 
 /// The section playing (picked in the Sound menu).
