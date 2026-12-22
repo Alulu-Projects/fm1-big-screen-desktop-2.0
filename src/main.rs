@@ -20,6 +20,7 @@ mod shimmer;
 mod leslie;
 mod melancholy;
 mod studio;
+mod tapeecho;
 mod sampler;
 mod unleash;
 mod dogwhistle;
@@ -613,6 +614,9 @@ struct App {
     /// Studio (studio.rs): the FM-1 through a 1960s London studio, while kept.
     studio: Option<studio::Studio>,
     studio_view: bool,
+    /// Floyd (tapeecho.rs): the FM-1 through a 1960s tape echo, while kept.
+    tape: Option<tapeecho::TapeEcho>,
+    tape_view: bool,
     /// Studio Brass's knob window open.
     brass_knobs: bool,
     /// Leslie on: the bottom bar's room shows its switch and sliders (else the buttons).
@@ -812,6 +816,8 @@ impl App {
             melancholy_view: false,
             studio: None,
             studio_view: false,
+            tape: None,
+            tape_view: false,
             brass_knobs: false,
             leslie_view: false,
             sampler_open: false,
@@ -859,6 +865,14 @@ impl App {
                 let v = if v.len() == 5 { v } else { melancholy::DEFAULTS.to_vec() };
                 for (s, x) in [&melancholy::NOSTALGIA, &melancholy::FRAGILE, &melancholy::DISTANCE, &melancholy::MEMORY, &melancholy::LEVEL].iter().zip(v) {
                     s.store(x, std::sync::atomic::Ordering::Relaxed);
+                }
+                let v: Vec<u32> = saved["tape_sliders"].as_array().map(|a| a.iter().filter_map(|x| x.as_u64().map(|x| x as u32)).collect()).unwrap_or_default();
+                let v = if v.len() == 8 { v } else { tapeecho::DEFAULTS.iter().copied().chain([1, 0, 1]).collect() };
+                for (s, x) in [&tapeecho::SPEED, &tapeecho::SWELL, &tapeecho::WEAR, &tapeecho::ECHO, &tapeecho::LEVEL].iter().zip(&v) {
+                    s.store(*x, std::sync::atomic::Ordering::Relaxed);
+                }
+                for (h, x) in tapeecho::HEADS.iter().zip(v.iter().skip(5)) {
+                    h.store(*x != 0, std::sync::atomic::Ordering::Relaxed);
                 }
                 let v: Vec<u32> = saved["studio_sliders"].as_array().map(|a| a.iter().filter_map(|x| x.as_u64().map(|x| x as u32)).collect()).unwrap_or_default();
                 let v = if v.len() == 5 { v } else { studio::DEFAULTS.to_vec() };
@@ -1027,7 +1041,7 @@ impl App {
     fn store(&self) {
         let Some(path) = settings_path() else { return };
         let _ = std::fs::create_dir_all(path.parent().unwrap());
-        let mut s = json!({ "look": self.look.key(), "screen_bright": self.screen_bright, "match_fm1": self.match_fm1, "keys": self.keys_choice, "all_keys": self.all_keys, "keys_channel": self.keys_channel, "kb_channel": keys::KB_CHANNEL.lock().unwrap().clone(), "minilab_declined": self.minilab_declined, "spyglass": self.glass_on, "mirror": self.mirror_on, "smooth": self.smooth_on, "spyglass_float": self.glass_float, "mellotron": self.mellotron_sound, "fm1_with_mellotron": self.fm1_with_mellotron, "sweeten": self.sweeten, "knobs": self.knobs_on, "lights": self.lights_on && !self.lights_auto, "keyboard_controls": controls::remembered(), "last_played": *keys::LAST_PLAYED.lock().unwrap(), "flavor": lookout::TUNING.load(std::sync::atomic::Ordering::Relaxed), "a4": lookout::A4.load(std::sync::atomic::Ordering::Relaxed), "rich_pick": *rich::PICK.lock().unwrap(), "last_firmware": self.last_firmware, "side_by_side": self.side_by_side, "unit_looks": self.unit_looks.iter().map(|(k, l)| (k.clone(), json!({ "color": l.color, "border": l.border, "name": l.name }))).collect::<serde_json::Map<String, serde_json::Value>>(), "fm1_port": self.port, "locked": self.locked, "language": i18n::choice(), "voice": self.sh_speak, "speak": self.speaker.on, "voice_level": voicefx::LEVEL.load(std::sync::atomic::Ordering::Relaxed), "double_sliders": [double::DELAY.load(std::sync::atomic::Ordering::Relaxed), double::DRIFT.load(std::sync::atomic::Ordering::Relaxed), double::LEVEL.load(std::sync::atomic::Ordering::Relaxed), double::WIDTH.load(std::sync::atomic::Ordering::Relaxed)], "shimmer_sliders": [shimmer::SPACE.load(std::sync::atomic::Ordering::Relaxed), shimmer::SHIMMER.load(std::sync::atomic::Ordering::Relaxed), shimmer::ECHO.load(std::sync::atomic::Ordering::Relaxed), shimmer::LEVEL.load(std::sync::atomic::Ordering::Relaxed)], "leslie_sliders": [leslie::DRIVE.load(std::sync::atomic::Ordering::Relaxed), leslie::LEVEL.load(std::sync::atomic::Ordering::Relaxed), leslie::WIDTH.load(std::sync::atomic::Ordering::Relaxed)], "leslie_fast": leslie::FAST.load(std::sync::atomic::Ordering::Relaxed), "brass_knobs": (brass::KNOBS.iter().map(|a| a.load(std::sync::atomic::Ordering::Relaxed)).collect::<Vec<u32>>()), "studio_sliders": ([&studio::TAPE, &studio::COMPRESS, &studio::CHAMBER, &studio::ECHO, &studio::LEVEL].map(|a| a.load(std::sync::atomic::Ordering::Relaxed))), "melancholy_sliders": ([&melancholy::NOSTALGIA, &melancholy::FRAGILE, &melancholy::DISTANCE, &melancholy::MEMORY, &melancholy::LEVEL].map(|a| a.load(std::sync::atomic::Ordering::Relaxed))) });
+        let mut s = json!({ "look": self.look.key(), "screen_bright": self.screen_bright, "match_fm1": self.match_fm1, "keys": self.keys_choice, "all_keys": self.all_keys, "keys_channel": self.keys_channel, "kb_channel": keys::KB_CHANNEL.lock().unwrap().clone(), "minilab_declined": self.minilab_declined, "spyglass": self.glass_on, "mirror": self.mirror_on, "smooth": self.smooth_on, "spyglass_float": self.glass_float, "mellotron": self.mellotron_sound, "fm1_with_mellotron": self.fm1_with_mellotron, "sweeten": self.sweeten, "knobs": self.knobs_on, "lights": self.lights_on && !self.lights_auto, "keyboard_controls": controls::remembered(), "last_played": *keys::LAST_PLAYED.lock().unwrap(), "flavor": lookout::TUNING.load(std::sync::atomic::Ordering::Relaxed), "a4": lookout::A4.load(std::sync::atomic::Ordering::Relaxed), "rich_pick": *rich::PICK.lock().unwrap(), "last_firmware": self.last_firmware, "side_by_side": self.side_by_side, "unit_looks": self.unit_looks.iter().map(|(k, l)| (k.clone(), json!({ "color": l.color, "border": l.border, "name": l.name }))).collect::<serde_json::Map<String, serde_json::Value>>(), "fm1_port": self.port, "locked": self.locked, "language": i18n::choice(), "voice": self.sh_speak, "speak": self.speaker.on, "voice_level": voicefx::LEVEL.load(std::sync::atomic::Ordering::Relaxed), "double_sliders": [double::DELAY.load(std::sync::atomic::Ordering::Relaxed), double::DRIFT.load(std::sync::atomic::Ordering::Relaxed), double::LEVEL.load(std::sync::atomic::Ordering::Relaxed), double::WIDTH.load(std::sync::atomic::Ordering::Relaxed)], "shimmer_sliders": [shimmer::SPACE.load(std::sync::atomic::Ordering::Relaxed), shimmer::SHIMMER.load(std::sync::atomic::Ordering::Relaxed), shimmer::ECHO.load(std::sync::atomic::Ordering::Relaxed), shimmer::LEVEL.load(std::sync::atomic::Ordering::Relaxed)], "leslie_sliders": [leslie::DRIVE.load(std::sync::atomic::Ordering::Relaxed), leslie::LEVEL.load(std::sync::atomic::Ordering::Relaxed), leslie::WIDTH.load(std::sync::atomic::Ordering::Relaxed)], "leslie_fast": leslie::FAST.load(std::sync::atomic::Ordering::Relaxed), "brass_knobs": (brass::KNOBS.iter().map(|a| a.load(std::sync::atomic::Ordering::Relaxed)).collect::<Vec<u32>>()), "tape_sliders": ([&tapeecho::SPEED, &tapeecho::SWELL, &tapeecho::WEAR, &tapeecho::ECHO, &tapeecho::LEVEL].iter().map(|a| a.load(std::sync::atomic::Ordering::Relaxed)).chain(tapeecho::HEADS.iter().map(|h| h.load(std::sync::atomic::Ordering::Relaxed) as u32)).collect::<Vec<u32>>()), "studio_sliders": ([&studio::TAPE, &studio::COMPRESS, &studio::CHAMBER, &studio::ECHO, &studio::LEVEL].map(|a| a.load(std::sync::atomic::Ordering::Relaxed))), "melancholy_sliders": ([&melancholy::NOSTALGIA, &melancholy::FRAGILE, &melancholy::DISTANCE, &melancholy::MEMORY, &melancholy::LEVEL].map(|a| a.load(std::sync::atomic::Ordering::Relaxed))) });
         #[cfg(feature = "debugger")]
         {
             s["debugger_dark"] = json!(debugui::is_dark());
@@ -1344,6 +1358,64 @@ impl App {
                     self.store();
                 }
                 ui.ctx().request_repaint_after(Duration::from_millis(100));
+            });
+        });
+    }
+
+    fn tape_sliders(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal_top(|ui| {
+            ui.vertical(|ui| {
+                if ui.add_sized([140.0, 32.0], egui::Button::new(tr("Floyd off")).wrap_mode(egui::TextWrapMode::Extend)).clicked() {
+                    self.toggle_tape();
+                }
+                if ui.add_sized([140.0, 32.0], egui::Button::new(tr("Buttons")).wrap_mode(egui::TextWrapMode::Extend)).on_hover_text(tr("The bar's buttons (Sliders there brings these back)")).clicked() {
+                    self.tape_view = false;
+                }
+                if ui.add_sized([140.0, 32.0], egui::Button::new(tr("Reset")).wrap_mode(egui::TextWrapMode::Extend)).on_hover_text(tr("Floyd's sliders and heads back to where they start")).clicked() {
+                    for (s, x) in [&tapeecho::SPEED, &tapeecho::SWELL, &tapeecho::WEAR, &tapeecho::ECHO, &tapeecho::LEVEL].iter().zip(tapeecho::DEFAULTS) {
+                        s.store(x, std::sync::atomic::Ordering::Relaxed);
+                    }
+                    for (h, on) in tapeecho::HEADS.iter().zip([true, false, true]) {
+                        h.store(on, std::sync::atomic::Ordering::Relaxed);
+                    }
+                    self.store();
+                }
+            });
+            ui.vertical(|ui| {
+                let mut changed = false;
+                ui.horizontal(|ui| {
+                    ui.label(egui::RichText::new(tr("Heads:")).color(Color32::from_rgb(255, 200, 90)));
+                    for (h, (name, tip)) in tapeecho::HEADS.iter().zip([("S", "Short: the closest echo"), ("M", "Medium"), ("L", "Long: the furthest echo")]) {
+                        let on = h.load(std::sync::atomic::Ordering::Relaxed);
+                        if ui.add_sized([44.0, 30.0], egui::SelectableLabel::new(on, name)).on_hover_text(tr(tip)).clicked() {
+                            h.store(!on, std::sync::atomic::Ordering::Relaxed);
+                            changed = true;
+                        }
+                    }
+                });
+                ui.spacing_mut().slider_width = 50.0;
+                let mut slide = |ui: &mut egui::Ui, a: &std::sync::atomic::AtomicU32, range: std::ops::RangeInclusive<f32>, name: &str, tip: &str| {
+                    let mut v = a.load(std::sync::atomic::Ordering::Relaxed) as f32;
+                    let r = ui.add(egui::Slider::new(&mut v, range).text(name).suffix("%").max_decimals(0)).on_hover_text(tip);
+                    if r.changed() {
+                        a.store(v.round() as u32, std::sync::atomic::Ordering::Relaxed);
+                    }
+                    changed |= r.drag_stopped() || (r.changed() && !r.dragged());
+                };
+                ui.horizontal(|ui| {
+                    slide(ui, &tapeecho::SPEED, 0.0..=100.0, tr("Speed"), tr("The tape's speed: 50 is the machine's own; down, the echoes further apart (and the pitch slides while it moves)"));
+                    slide(ui, &tapeecho::SWELL, 0.0..=100.0, tr("Swell"), tr("How much comes back round: more repeats, and at the top it sings by itself"));
+                });
+                ui.horizontal(|ui| {
+                    slide(ui, &tapeecho::WEAR, 0.0..=100.0, tr("Wear"), tr("The tape's age: wow, flutter, hiss and a duller top"));
+                    slide(ui, &tapeecho::ECHO, 0.0..=100.0, tr("Echo"), tr("How loud the echoes are"));
+                });
+                ui.horizontal(|ui| {
+                    slide(ui, &tapeecho::LEVEL, 0.0..=150.0, tr("Level"), tr("How loud Floyd is"));
+                });
+                if changed {
+                    self.store();
+                }
             });
         });
     }
@@ -1714,6 +1786,27 @@ impl App {
         }
         if changed {
             self.store();
+        }
+    }
+
+    /// Floyd (tapeecho.rs) on or off: the button.
+    fn toggle_tape(&mut self) {
+        if self.tape.take().is_some() {
+            self.sh_say(tr("Floyd off").into(), "Floyd off");
+        } else {
+            match tapeecho::TapeEcho::start() {
+                Ok(m) => {
+                    self.tape = Some(m);
+                    self.tape_view = true;
+                    self.studio_view = false;
+                    self.double_view = false;
+                    self.shimmer_view = false;
+                    self.leslie_view = false;
+                    self.melancholy_view = false;
+                    self.sh_say(tr("Floyd on: the FM-1 through a 1960s tape echo").into(), "Floyd on");
+                }
+                Err(why) => self.sh_say(tr(why).into(), why),
+            }
         }
     }
 
@@ -3383,6 +3476,15 @@ impl App {
                 self.double_view = false;
                 self.shimmer_view = false;
             }
+            if ui.selectable_label(self.tape.is_some(), tr("Floyd"))
+                .on_hover_text(tr("Floyd: a 1960s British tape echo, inspired by the WEM Copicat (Charlie Watkins) and Knightsnare's Knightcat. Three playback heads, Swell for repeats that sing, Speed, and the tape's Wear. Any firmware: it plays on this computer's sound."))
+                .clicked() {
+                self.toggle_tape();
+            }
+            if self.tape.is_some() && ui.button(tr("Heads")).on_hover_text(tr("Floyd's heads and sliders")).clicked() {
+                self.tape_view = true;
+                self.studio_view = false;
+            }
             if ui.selectable_label(self.studio.is_some(), tr("Studio"))
                 .on_hover_text(tr("Studio: the FM-1's sound through a 1960s London studio, inspired by the Waves Abbey Road Collection. A tube tape machine, a tube compressor, then the echo chamber fed by a tape echo. Any firmware: it plays on this computer's sound."))
                 .clicked() {
@@ -4034,7 +4136,7 @@ impl App {
 
     /// The spyglass's top line: the Mellotron's or a tuning's when on, else the FM-1's sound; "+ Double" when on.
     fn glass_sound(&self, shared: &Mutex<Shared>) -> Option<String> {
-        lookout::header(mellotron::label().or_else(lookout::label).or_else(|| shared.lock().unwrap().sound.clone().map(|s| format!("FM-1 \u{00B7} {s}"))).map(|s| if double::is_on() { format!("{s} + Double") } else { s }).map(|s| if shimmer::is_on() { format!("{s} + Shimmer") } else { s }).map(|s| if leslie::is_on() { format!("{s} + Leslie") } else { s }).map(|s| if melancholy::is_on() { format!("{s} + Melancholy") } else { s }).map(|s| if studio::is_on() { format!("{s} + Studio") } else { s }))
+        lookout::header(mellotron::label().or_else(lookout::label).or_else(|| shared.lock().unwrap().sound.clone().map(|s| format!("FM-1 \u{00B7} {s}"))).map(|s| if double::is_on() { format!("{s} + Double") } else { s }).map(|s| if shimmer::is_on() { format!("{s} + Shimmer") } else { s }).map(|s| if leslie::is_on() { format!("{s} + Leslie") } else { s }).map(|s| if melancholy::is_on() { format!("{s} + Melancholy") } else { s }).map(|s| if studio::is_on() { format!("{s} + Studio") } else { s }).map(|s| if tapeecho::is_on() { format!("{s} + Floyd") } else { s }))
     }
 
     /// The spyglass over the screen area: the first time in the room beside the FM-1's (square,
@@ -4143,7 +4245,7 @@ fn float_ui(ctx: &egui::Context, float: &Mutex<Float>, played: &Mutex<keys::Play
         f.at = at;
         f.dirty = true;
     }
-    let sound = lookout::header(mellotron::label().or_else(lookout::label).or_else(|| shared.lock().unwrap().sound.clone().map(|s| format!("FM-1 \u{00B7} {s}"))).map(|s| if double::is_on() { format!("{s} + Double") } else { s }).map(|s| if shimmer::is_on() { format!("{s} + Shimmer") } else { s }).map(|s| if leslie::is_on() { format!("{s} + Leslie") } else { s }).map(|s| if melancholy::is_on() { format!("{s} + Melancholy") } else { s }).map(|s| if studio::is_on() { format!("{s} + Studio") } else { s }));
+    let sound = lookout::header(mellotron::label().or_else(lookout::label).or_else(|| shared.lock().unwrap().sound.clone().map(|s| format!("FM-1 \u{00B7} {s}"))).map(|s| if double::is_on() { format!("{s} + Double") } else { s }).map(|s| if shimmer::is_on() { format!("{s} + Shimmer") } else { s }).map(|s| if leslie::is_on() { format!("{s} + Leslie") } else { s }).map(|s| if melancholy::is_on() { format!("{s} + Melancholy") } else { s }).map(|s| if studio::is_on() { format!("{s} + Studio") } else { s }).map(|s| if tapeecho::is_on() { format!("{s} + Floyd") } else { s }));
     egui::CentralPanel::default().frame(egui::Frame::NONE).show(ctx, |ui| {
         let area = ui.max_rect();
         let (c, d) = (area.center(), f.size);
@@ -4414,6 +4516,10 @@ impl eframe::App for App {
             egui::TopBottomPanel::bottom("buttons").exact_height(self.bar_h).show_separator_line(false)
                 .frame(egui::Frame::new().fill(Color32::from_gray(28)).inner_margin(egui::Margin::same(10)))
                 .show(ctx, |ui| self.leslie_sliders(ui));
+        } else if self.tape.is_some() && self.tape_view && self.bar_h > 0.0 && !showing_help {
+            egui::TopBottomPanel::bottom("buttons").exact_height(self.bar_h).show_separator_line(false)
+                .frame(egui::Frame::new().fill(Color32::from_gray(28)).inner_margin(egui::Margin::same(10)))
+                .show(ctx, |ui| self.tape_sliders(ui));
         } else if self.studio.is_some() && self.studio_view && self.bar_h > 0.0 && !showing_help {
             egui::TopBottomPanel::bottom("buttons").exact_height(self.bar_h).show_separator_line(false)
                 .frame(egui::Frame::new().fill(Color32::from_gray(28)).inner_margin(egui::Margin::same(10)))

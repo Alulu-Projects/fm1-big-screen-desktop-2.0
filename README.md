@@ -50,6 +50,10 @@ On the other end, my app catches the screen and makes it readable: as big as you
 high-contrast colours if you want, with the spyglass for notes and chords beside it. FM-1 Big Screen runs on Mac, Windows,
 Linux and Android, and iPhone and iPad are coming.
 
+### New in 1.3.73: Floyd, a tape echo (a Merry Christmas gift)
+
+**Floyd** (the **Floyd** button in the bar), a 1960s British tape echo inspired by the WEM Copicat (Charlie Watkins's machine) and by Knightcat, the tape echo plugin by Jonathan Knightsnare. Floyd is our own code, written from how the machine works. A loop of tape runs past three playback heads, **S**, **M** and **L** (short, medium and long): each head you turn on is an echo. **Swell** sends the heads back round, darker each time, until the tape sings by itself (it never runs away). **Speed** runs the tape from half to double (the pitch slides while it moves), **Wear** adds wow, flutter and hiss, then **Echo** and **Level**. **Heads** shows the controls. Any firmware: it plays the FM-1's USB sound on this computer. Tip: hear only this computer. Merry Christmas, and happy holidays!
+
 ### New in 1.3.72: Studio, Studio Orchestra (with Eleanor Rigby Strings) and Studio Brass
 
 **Studio** (the **Studio** button in the bar), inspired by the Waves Abbey Road Collection: the FM-1's sound through a 1960s London studio, with any firmware. **Tape** (warm tube tape: fuller lows, a softer top), **Compress** (a slow tube compressor that evens out loud and quiet notes), **Chamber** (a bright stone echo room), **Echo** (a tape echo blooming into the room) and **Level**. **Desk** shows the sliders. Tip: hear only this computer.
