@@ -5381,7 +5381,7 @@ fn main() -> eframe::Result {
         viewport: viewport
             .with_title(std::env::var("FM1_TITLE").unwrap_or_else(|_| APP_NAME.into()))
             .with_icon(app_icon())
-            .with_inner_size([900.0, 960.0])
+            .with_inner_size([1000.0, 860.0])
             .with_min_inner_size([300.0, 340.0])
             .with_transparent(true), // (lets the floating spyglass's window be see-through)
         ..Default::default()
