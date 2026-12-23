@@ -1103,6 +1103,9 @@ pub struct Sampler {
 
 impl Drop for Sampler {
     fn drop(&mut self) {
+        // (stopped by hand: on a Mac a dropped cpal stream can go on playing, and switching on and off piled them up)
+        let _ = cpal::traits::StreamTrait::pause(&self._out);
+        if let Some(s) = &self._in { let _ = cpal::traits::StreamTrait::pause(s); }
         ON.store(false, Ordering::Relaxed);
         *ENGINE.lock().unwrap() = None;
         if let Ok(e) = self.engine.lock() {

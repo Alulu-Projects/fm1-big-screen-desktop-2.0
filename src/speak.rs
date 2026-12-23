@@ -62,9 +62,9 @@ impl Speaker {
         self.dirty = true;
         if self.on {
             self.read_all = true;
-            say("Speak the screen on.");
+            say(crate::i18n::tr("Speak the screen on."));
         } else {
-            say("Speak the screen off.");
+            say(crate::i18n::tr("Speak the screen off."));
         }
     }
 
@@ -112,13 +112,13 @@ impl Speaker {
         }
         if self.reading && !self.told_wait && self.last_read.is_some_and(|t| t.elapsed() >= Duration::from_secs(4)) {
             self.told_wait = true; // once: the very first reading on this Mac is slow, later ones take a moment
-            say("Getting ready to read the screen. The first time takes about a minute.");
+            say(crate::i18n::tr("Getting ready to read the screen. The first time takes about a minute."));
         }
         if self.reading || !self.dirty || !can_read() {
             if !can_read() && self.read_all {
                 self.read_all = false;
                 let s = self.sound.clone().unwrap_or_default();
-                say(&if s.is_empty() { if cfg!(target_os = "linux") { "Reading the screen needs Tesseract: install tesseract-ocr.".into() } else { "This computer can't read the screen.".into() } } else { spoken(&s) });
+                say(&if s.is_empty() { if cfg!(target_os = "linux") { crate::i18n::tr("Reading the screen needs Tesseract: install tesseract-ocr.").into() } else { crate::i18n::tr("This computer can't read the screen.").into() } } else { spoken(&s) });
             }
             return self.reading;
         }
@@ -162,7 +162,7 @@ impl Speaker {
                 }
             }
             all.extend(lines.iter().map(|l| spoken(l)));
-            say(&if all.is_empty() { "No words on the screen.".to_string() } else { all.join(". ") });
+            say(&if all.is_empty() { crate::i18n::tr("No words on the screen.").to_string() } else { all.join(". ") });
             let now = Instant::now();
             self.full_at = Some(now);
             self.said = lines.iter().map(|l| (norm(l), now)).collect();

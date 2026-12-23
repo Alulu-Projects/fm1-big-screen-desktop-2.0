@@ -32,7 +32,7 @@ pub const NO_MATCH: f32 = 10.0;
 
 // ---------------------------------------------------------------- an FFT (radix 2, in place)
 
-fn fft(re: &mut [f32], im: &mut [f32], inverse: bool) {
+pub(crate) fn fft(re: &mut [f32], im: &mut [f32], inverse: bool) {
     let n = re.len();
     let mut j = 0;
     for i in 1..n {

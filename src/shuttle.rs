@@ -160,14 +160,60 @@ pub fn say(text: &str) {
         let _ = c.wait();
     }
     let text = text.replace(['"', '\''], "");
+    let lang = crate::i18n::current();
     #[cfg(target_os = "macos")]
-    let child = Command::new("say").args(["-r", "215", &text]).spawn();
+    let child = match mac_voice(lang) {
+        Some(v) => Command::new("say").args(["-v", v, "-r", "215", &text]).spawn(),
+        None => Command::new("say").args(["-r", "215", &text]).spawn(),
+    };
     #[cfg(target_os = "windows")]
     let child = Command::new("powershell").args(["-NoProfile", "-Command",
-        &format!("Add-Type -AssemblyName System.Speech; (New-Object System.Speech.Synthesis.SpeechSynthesizer).Speak('{text}')")]).spawn();
+        &format!("Add-Type -AssemblyName System.Speech; $s = New-Object System.Speech.Synthesis.SpeechSynthesizer; \
+                  try {{ $s.SelectVoiceByHints('NotSet', 'NotSet', 0, [Globalization.CultureInfo]'{lang}') }} catch {{}}; $s.Speak('{text}')")]).spawn();
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]
-    let child = Command::new("spd-say").args(["-r", "20", &text]).spawn();
+    let child = Command::new("spd-say").args(["-r", "20", "-l", lang, &text]).spawn();
     *now = child.ok();
+}
+
+/// A Mac voice that speaks `lang` (the app's language): a good one if it's installed, else any voice for that
+/// language, else none (the computer's own voice). English: the computer's own voice. Looked up once per language.
+#[cfg(target_os = "macos")]
+fn mac_voice(lang: &str) -> Option<&'static str> {
+    use std::collections::HashMap;
+    if lang == "en" {
+        return None;
+    }
+    static VOICES: Mutex<Option<HashMap<String, Option<&'static str>>>> = Mutex::new(None);
+    let mut m = VOICES.lock().unwrap();
+    let m = m.get_or_insert_with(HashMap::new);
+    if let Some(v) = m.get(lang) {
+        return *v;
+    }
+    let list = Command::new("say").args(["-v", "?"]).output().map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default();
+    // each line: "Kyoko (Japanese (Japan)) ja_JP    # ..." or "Mónica              es_ES    # ..."
+    let voices: Vec<(String, String)> = list.lines().filter_map(|l| {
+        let head = l.split('#').next()?.trim_end();
+        let (name, locale) = head.rsplit_once(char::is_whitespace)?;
+        let name = name.trim();
+        let name = name.split(" (").next().unwrap_or(name).trim().to_string();
+        Some((name, locale.to_string()))
+    }).collect();
+    let good: &[&str] = match lang {
+        "es" => &["Paulina", "Mónica"],
+        "pt" => &["Luciana", "Joana"],
+        "fr" => &["Thomas", "Amélie"],
+        "de" => &["Anna"],
+        "it" => &["Alice"],
+        "ja" => &["Kyoko"],
+        "ru" => &["Milena"],
+        _ => &[],
+    };
+    let pre = format!("{lang}_");
+    let found = good.iter().find(|g| voices.iter().any(|(n, l)| n == *g && l.starts_with(&pre))).map(|g| g.to_string())
+        .or_else(|| voices.iter().find(|(_, l)| l.starts_with(&pre)).map(|(n, _)| n.clone()));
+    let v: Option<&'static str> = found.map(|s| &*Box::leak(s.into_boxed_str()));
+    m.insert(lang.to_string(), v);
+    v
 }
 
 /// How often the ring turns the knob, and by how much, at each of its 7 positions.
@@ -269,5 +315,17 @@ mod tests {
         assert_eq!(ring_speed(0).1, 0);
         assert_eq!(ring_speed(1), (Duration::from_millis(320), 1));
         assert_eq!(ring_speed(-7), (Duration::from_millis(45), -4));
+    }
+}
+
+#[cfg(all(test, target_os = "macos"))]
+mod voice_tests {
+    /// This Mac's voices for each language (ignored: other Macs have other voices).
+    #[test]
+    #[ignore]
+    fn voices_here() {
+        for l in ["en", "es", "pt", "fr", "de", "it", "ja", "ru"] {
+            eprintln!("{l}: {:?}", super::mac_voice(l));
+        }
     }
 }

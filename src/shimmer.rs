@@ -215,6 +215,9 @@ pub fn is_on() -> bool {
 
 impl Drop for Shimmer {
     fn drop(&mut self) {
+        // (stopped by hand: on a Mac a dropped cpal stream can go on playing, and switching on and off piled them up)
+        let _ = cpal::traits::StreamTrait::pause(&self._input);
+        let _ = cpal::traits::StreamTrait::pause(&self._output);
         ON.store(false, Ordering::Relaxed);
     }
 }
