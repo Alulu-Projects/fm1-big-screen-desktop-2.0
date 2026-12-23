@@ -49,6 +49,7 @@ mod smooth;
 mod sweeten;
 mod voicefx;
 mod tour;
+mod theme;
 mod macros;
 mod speak;
 mod voice;
@@ -4784,6 +4785,7 @@ impl eframe::App for App {
     }
 
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        theme::apply(ctx);
         self.demo_commands(ctx);
         if i18n::current() == "ja" {
             add_cjk_font(ctx);   // (Japanese only: the big font is loaded when it's needed, not at every start)
