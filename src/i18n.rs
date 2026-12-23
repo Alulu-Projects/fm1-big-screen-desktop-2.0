@@ -12,7 +12,7 @@ mod fr;
 /// English, Spanish and French are in the app; the others are small files (lang/xx.json in the repo, English text →
 /// translation) downloaded the first time one is picked, into the settings folder's lang/.
 const BUILT_IN: [usize; 3] = [0, 1, 3];
-const LANG_URL: &str = "https://raw.githubusercontent.com/pfkellogg/fm1-big-screen/main/lang";
+const LANG_URL: &str = "https://raw.githubusercontent.com/pfkellogg/fm1-big-screen/master/lang";
 static DIR: OnceLock<std::path::PathBuf> = OnceLock::new();
 /// A download finished: (key, Ok or the error), for the app to say and keep.
 pub static FETCHED: std::sync::Mutex<Option<(&'static str, Result<(), String>)>> = std::sync::Mutex::new(None);
