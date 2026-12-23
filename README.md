@@ -2,7 +2,7 @@
 
 *Formerly called FM-1 Mirror: same app, new name.*
 
-☕ If this helps you make music, you can [buy me a coffee on Ko-fi](https://ko-fi.com/aikellogg).
+🎭 **Support the Patrick Kellogg Foundation for the Performing Arts in Colombia** 🎭 Ko-fi: https://ko-fi.com/aikellogg
 
 The M-VAVE FM-1 is a wonderful little FM synth, but its screen is only 1.54 inches across. If your
 eyes aren't what they were, it's hard to read. **FM-1 Big Screen shows the FM-1's screen on your
@@ -28,7 +28,7 @@ It also plays the FM-1 from a keyboard (**Keys**) and shows the notes and chords
 How to open each one the first time is in [Download](#download-1) below. The Android app's code, its setup steps and its own
 releases are at [pfkellogg/fm1-big-screen-android](https://github.com/pfkellogg/fm1-big-screen-android).
 
-**Watch it:** [FM-1 Mirror's Big Update: Smooth, a Floating Spyglass, and Melodee on a Big Screen](https://youtu.be/Cve21r8oZJs): Smooth, the floating spyglass, the firmware name and Melodee on a Big Screen.
+**Watch it:** [FM-1 Big Screen: Studio Effects + 14 Guitars (first pass)](https://youtu.be/0iIhTzOu04s): every Studio Effect, then all 14 guitars one by one (also in [Español](https://youtu.be/fWfVJzHVLgE)). Earlier: [FM-1 Mirror's Big Update](https://youtu.be/Cve21r8oZJs): Smooth, the floating spyglass, the firmware name and Melodee on a Big Screen.
 
 Questions, or something not working? Write to me:
 **pfkellogg@gmail.com**
@@ -49,6 +49,21 @@ licensed, so any firmware author can include it; it's offered to M-VAVE, SLOOP, 
 On the other end, my app catches the screen and makes it readable: as big as you like, smoothed and sharpened, in
 high-contrast colours if you want, with the spyglass for notes and chords beside it. FM-1 Big Screen runs on Mac, Windows,
 Linux and Android, and iPhone and iPad are coming.
+
+### New in 1.3.75: 14 Guitars, Sieve, and effects that stop when you switch them off
+
+**Guitars** (**Studio Effects** > **🎸 Guitars**): the FM-1's sound as a lead guitar, in the style of 14 players, each with its own drawn guitar: Jimmy (Jimi Hendrix), Carlos (Carlos Santana), Jeff (Jeff Beck), George (George Harrison), Keith (Keith Richards), Page (Jimmy Page), Edge (U2's The Edge), Buddy (Buddy Holly), Chuck (Chuck Berry), Eric (Eric Clapton), Stevie (Stevie Ray Vaughan), Segovia (Andrés Segovia), B.B. (B.B. King) and Pete (Pete Townshend). We call it a baker's dozen. Pick one, or several at once (B.B. and George together, say); **Pedals** under a guitar opens its sliders. Best with a lead sound, one note at a time. The guitar styles are our own code, inspired by each player; no recordings of the artists are used.
+
+- **FM-1 / Guitar** slider: all guitar (the default), the FM-1 plain, or a blend, on this computer.
+- **Mute FM-1**: the FM-1's own speaker and headphones go quiet (its MASTER to 0), so you hear only the guitars. It needs SLOOP's **USB AUDIO** set to **FULL** (on the FM-1: hold HOME, SELECT to AUDIO, KNOB 2 to FULL), so the sound the guitars play from stays full. If it isn't, the app turns the FM-1 back up and tells you how. Click again, or quit, and MASTER goes back.
+
+**Sieve**, a spectral gate inspired by BLEASS Spectral Gate: each frequency passes only while it's louder than the threshold, so only the loud part of the sound gets through. Auto, Tilt, Sharp, Attack, Release, Freeze and Delta. Our own code.
+
+**Fixed:** on a Mac, a Studio Effect you switched off could keep playing in the background, so after a few on-and-offs the effects piled up and distorted. Every effect now stops when you switch it off.
+
+**Languages:** English, Spanish and French are built in. Portuguese, German, Italian, Japanese and Russian are marked ⬇ in the Language menu: pick one and it downloads once (about 50 KB, from this repo's [lang](lang) folder), then the app uses it. **Other language…** asks for yours. Speak talks in the language you picked.
+
+This is a first pass: improvements and refinements to come. Watch it: [English](https://youtu.be/0iIhTzOu04s), [Español](https://youtu.be/fWfVJzHVLgE).
 
 ### New in 1.3.74: your keyboard follows the FM-1's OCT buttons
 
